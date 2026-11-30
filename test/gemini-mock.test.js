@@ -27,7 +27,7 @@ mock.listen(3198, async () => {
     let r = await call(); assert.strictEqual(r.status, 200, JSON.stringify(r.j));
     assert.strictEqual(r.j.mrzOk, true); assert.strictEqual(r.j.mrz.confidence, 'high');
     const s = r.j.mrz.suggest;
-    assert.strictEqual(s.nameAr, 'عاطف فتح الله عبد الفتاح الشهاوي'); assert.strictEqual(s.birthPlace, 'CAIRO'); assert.strictEqual(s.issueDate, '2026-06-24'); assert.strictEqual(s.nationalId, '29001010100011');
+    assert.strictEqual(s.nameAr, 'عاطف فتح الله عبد الفتاح الشهاوي'); assert.strictEqual(s.birthPlace, 'القاهرة', 'مكان الميلاد بالعربي'); assert.strictEqual(s.issueDate, '2026-06-24'); assert.strictEqual(s.nationalId, '29001010100011');
     assert.strictEqual(s.nameEnFirst, 'ATEF'); assert.strictEqual(s.nameEnFamily, 'ELSHAHAWY'); assert.strictEqual(s.passportNo, 'A45449365'); assert.deepStrictEqual(r.j.mrz.guess, {});
     /* MRZ ضايع: لسه الاسم العربي ومكان الميلاد بيرجعوا */
     answer = { mrz1: '', mrz2: '', nameAr: 'أحمد علي', birthPlaceEn: '', birthPlaceAr: 'الجيزة', issueDate: '', expiryDate: '' };

@@ -24,6 +24,8 @@
     b.style.cssText = 'position:fixed;z-index:2147483647;left:50%;transform:translateX(-50%);bottom:10px;width:min(94vw,640px);max-height:60vh;overflow:auto;padding:10px 14px;border-radius:12px;font:600 13px Tahoma,Arial,sans-serif;background:#1d4486;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.35)';
     b.innerHTML = html; return b;
   }
+  /* «لم يتم العثور…» ظاهرة في الصفحة (مش النصوص المخفية الثابتة) */
+  const notFoundText = () => { const el = [...document.querySelectorAll('.field-validation-error, .validation-summary-errors, .alert-danger, .modal.in .modal-body, .modal.show .modal-body, .note-danger, .text-danger')].find((x) => (x.offsetParent || x.getClientRects().length) && /لم\s*يتم\s*العثور|لا\s*توجد\s*(بيانات|نتائج)|غير\s*موجود/.test(x.textContent || '')); return el ? cut(el.textContent, 160) : ''; };
   const mark = (el) => { try { if (el) { el.style.outline = '3px solid #f2a31b'; el.style.outlineOffset = '2px'; } } catch (e) { /* مش مهم */ } };
 
   /* صفحة البحث */
@@ -41,6 +43,8 @@
     putInput(problems, 'ApplicationNumber', ctx.docNumber || ctx.visaNumber, 'رقم المستند/التأشيرة'); putInput(problems, 'SponserID', ctx.unifiedNumber, 'الرقم الموحد (رقم السجل)');
     const failedBefore = ctx.stage === 'submitted'; if (failedBefore) await send({ kind: 'visainfo-stage', stage: '' });
     const shown = (document.querySelector('.field-validation-error, .validation-summary-errors, .alert-danger, #dlgMessageContent p') || {}).textContent;
+    { const nf = failedBefore ? notFoundText() : '';
+      if (nf) { const next = ctx.then === 'enjaz'; await send({ kind: 'visainfo-captcha', data: { step: 2, only: ctx.mode === 'doc', image: '', error: true, empty: true, next, message: 'مستند التأشيرة: المنصة قالت «' + nf + '». ' + (next ? 'بنكمّل ببيانات التأشيرة والمهن…' : '') } }); if (next) await send({ kind: 'visainfo-next' }); return; } }
     bar('<div><b>🔎 ' + esc(ctx.name || 'ملف الضبط') + '</b> — مستند التأشيرة. اتكتبت الأرقام، والكابتشا بتظهرلك في <b>صفحة النظام</b>: اكتبها هناك ودوس «بحث».</div>' + (problems.length ? '<ul style="margin:4px 18px;padding:0">' + problems.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''));
     const image = await captchaImage();
     await send({ kind: 'visainfo-captcha', data: { step: 2, only: ctx.mode === 'doc', image, error: failedBefore, problems, message: failedBefore ? (norm(shown) || 'الكود غلط أو الرقم مش مقبول: اكتب الكود الجديد، أو دوس «تخطّي» لو الرقم مش رقم مستند') : '' } });
@@ -61,6 +65,9 @@
     bar('<div><b>🔎 ' + esc(ctx.name || 'ملف الضبط') + '</b> — اتكتبت الأرقام، والكابتشا بتظهرلك في <b>صفحة نظام طلبات التأشيرات</b>: اكتبها هناك ودوس «بحث».</div><div style="margin-top:4px">(أو اكتب الكابتشا هنا ودوس «بحث» بنفسك لو حبيت.)</div>' +
       (problems.length ? '<ul style="margin:4px 18px;padding:0">' + problems.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''));
     if (ctx.inline) {
+      /* رجعنا من «بحث» والمنصة قالت مفيش نتيجة: نقول على طول (من غير كابتشا تانية) */
+      const nf = failedBefore ? notFoundText() : '';
+      if (nf) { await send({ kind: 'visainfo-captcha', data: { step: 1, image: '', error: true, notFound: true, message: 'المنصة قالت «' + nf + '»: مفيش تأشيرة بالرقم ' + (ctx.visaNumber || '') + ' والرقم الموحد ' + (ctx.unifiedNumber || '') + '. اتأكد من الرقمين.' } }); return; }
       const image = await captchaImage();
       await send({ kind: 'visainfo-captcha', data: { step: 1, image, error: failedBefore, problems, message: failedBefore ? (norm(shown) || 'الكود غلط أو البيانات مش مقبولة: اكتب الكود الجديد') : '' } });
     }

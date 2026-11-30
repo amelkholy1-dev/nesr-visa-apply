@@ -38,20 +38,21 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.goto(base + '#/profiles/new'); await page.waitForSelector('#pname'); assert.ok(await page.isVisible('.ptabs'), 'تبويبات الدفعة ظاهرة');
     assert.deepStrictEqual(await page.$$eval('.ptabs .tabb', (b) => b.map((x) => x.textContent.trim())), ['التأشيرة (إنجاز)', 'الفحص الطبي (وافد)', 'المعامل', 'الخطابات', 'افتراضيات الأشخاص', 'الحسابات'], 'كل تبويب لخدمة');
     await page.fill('#pname', 'دفعة اختبار');
-    for (const [k, v] of [['visaKind', '38'], ['embassy', '320'], ['nationality', 'EGY'], ['sponsorName', 'شركة اختبار'], ['degree', 'دبلوم'], ['degreeSource', 'مصر'], ['homeAddress', 'جدة'], ['email', 'hr@example.com'], ['religion', '1'], ['social', '2'], ['passportType', '1'], ['issueCountry', 'مصر'], ['jobText', 'سائق حافلة'], ['entryPoint', '17'], ['expectedEntryDate', '2027-01-15'], ['fee', '4500'], ['visaNumber', '1306311796']]) await setK('#peditor', k, v);
+    for (const [k, v] of [['visaKind', '38'], ['embassy', '320'], ['nationality', 'EGY'], ['sponsorName', 'شركة اختبار'], ['degree', 'دبلوم'], ['degreeSource', 'مصر'], ['homeAddress', 'جدة'], ['email', 'hr@example.com'], ['jobText', 'سائق حافلة'], ['expectedEntryDate', '2027-01-15'], ['fee', '4500'], ['visaNumber', '1306311796']]) await setK('#peditor', k, v);
     await page.check('#pdef'); await page.click('#psave'); await page.waitForURL(/#\/profiles\/\d+/); await page.waitForTimeout(500);
 
     // شخص جديد + MRZ
-    /* «من رقم التأشيرة…» في صفحة الشخص: تأشيرة ليها دفعة ← الشخص بيتربط بيها؛ تأشيرة جديدة ← فورم دفعة جديدة برقمها (وبيبدأ الجلب من المنصة) */
+    /* رقم التأشيرة والرقم الموحد جوه فورم الشخص: تأشيرة ليها دفعة ← الشخص بيتربط بيها؛ تأشيرة جديدة ← فورم دفعة جديدة برقمها تحت الخانات (وبيبدأ الجلب من المنصة) */
     const vbProf = await page.evaluate(() => fetch('/api/profiles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'دفعة تأشيرة 777', data: { visaNumber: '1000000777', unifiedNumber: '7000000777' } }) }).then((r) => r.json()));
-    await page.goto(base + '#/people/new'); await page.waitForSelector('#visaBatch'); await page.click('#visaBatch');
+    await page.goto(base + '#/people/new'); await page.waitForSelector('#vbNo');
+    assert.strictEqual(await page.inputValue('#prof'), '', 'شخص جديد: مفيش دفعة متختارة لوحدها');
     await page.fill('#vbNo', '1000000777'); await page.fill('#vbUni', '7000000777'); await page.click('#vbGo'); await page.waitForSelector('#vbLink'); await page.click('#vbLink');
     await page.waitForFunction((id) => document.getElementById('prof') && document.getElementById('prof').value === String(id), vbProf.id, { timeout: 5000 });
-    await page.click('#visaBatch'); await page.fill('#vbNo', '1000000888'); await page.fill('#vbUni', '7000000888'); await page.click('#vbGo'); await page.waitForSelector('#vbSave');
-    assert.strictEqual(await page.inputValue('.modal #peditor [data-k=visaNumber]'), '1000000888', 'تأشيرة جديدة: فورم الدفعة برقمها');
-    await page.evaluate(() => document.querySelectorAll('.modal-bg').forEach((x) => x.remove()));
+    assert.strictEqual(await page.inputValue('#vbNo'), '1000000777', 'رقم التأشيرة باين من الدفعة');
+    await page.fill('#vbNo', '1000000888'); await page.fill('#vbUni', '7000000888'); await page.click('#vbGo'); await page.waitForSelector('#vbSave');
+    assert.strictEqual(await page.inputValue('#vbOut #peditor [data-k=visaNumber]'), '1000000888', 'تأشيرة جديدة: فورم الدفعة برقمها جوه صفحة الشخص');
     await page.evaluate((id) => fetch('/api/profiles/' + id, { method: 'DELETE' }), vbProf.id); await page.goto(base + '#/'); await page.waitForTimeout(300);
-    await page.goto(base + '#/people/new'); await page.waitForSelector('#mrz');
+    await page.goto(base + '#/people/new'); await page.waitForSelector('#mrz'); await page.selectOption('#prof', { label: 'دفعة اختبار' }); await page.waitForSelector('#mrz');
     const cd = mrz.checkDigit; const noF = 'A42014007', dob = '830101', ex = '320701', per = '29001010100011';
     const body = noF + cd(noF) + 'EGY' + dob + cd(dob) + 'M' + ex + cd(ex) + per + cd(per);
     const l2 = body + cd(body.slice(0, 10) + body.slice(13, 20) + body.slice(21, 43)); const l1 = 'P<EGYABOUELENIN<<BADR<KHALIL<BADR'.padEnd(44, '<');
@@ -81,7 +82,7 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     }
     const pay = await page.evaluate(async (pid) => (await fetch('/api/people/' + pid + '/payload')).json(), id);
     console.log('issues:', pay.issues);
-    assert.strictEqual(pay.mofa.VisaKind, '38'); assert.strictEqual(pay.mofa.AFIRSTNAME, 'بدر'); assert.strictEqual(pay.mofa.AFAMILY, 'العنين'); assert.strictEqual(pay.mofa.ENTRY_POINT, '17');
+    assert.strictEqual(pay.mofa.VisaKind, '38'); assert.strictEqual(pay.mofa.AFIRSTNAME, 'بدر'); assert.strictEqual(pay.mofa.AFAMILY, 'العنين'); assert.strictEqual(pay.mofa.ENTRY_POINT, '2', 'منفذ الدخول ثابت: مطار الملك عبدالعزيز'); assert.deepStrictEqual([pay.mofa.COMING_THROUGH, pay.mofa.car_number, pay.mofa.PASSPORType, pay.mofa.SOCIAL_STATUS, pay.mofa.RELIGION], ['2', '0', '1', '2', '1'], 'القيم الثابتة');
     await page.goto(base + '#/people'); await page.waitForSelector('#rows tr.click');
     assert.ok((await page.textContent('#rows')).includes('بدر خليل'));
     assert.ok(await page.isHidden('.bulkbar') || (await page.locator('.bulkbar').count()) === 0, 'شريط التعليم مخفي من غير تحديد');
@@ -122,12 +123,12 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.evaluate(() => fetch('/api/batch-templates', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ templates: [] }) })); /* القاعدة ممكن تكون مشتركة مع اختبار الـ API */
     await page.goto(base + '#/profiles/new'); await page.waitForSelector('#pname'); assert.strictEqual(await page.locator('#ptpl').count(), 0, 'مفيش نماذج: الدفعة الجديدة فاضية'); assert.strictEqual(await page.evaluate(() => document.querySelector('#peditor [data-k=degree]').value), '');
     await page.goto(base + '#/templates'); await page.waitForSelector('#tNew'); await page.click('#tNew'); await page.waitForSelector('#tName'); await page.fill('#tName', 'نموذج العمرة');
-    for (const [k, v] of [['degree', 'دبلوم'], ['passportType', '1'], ['religion', '1'], ['homeAddress', 'جدة'], ['entryPoint', '17'], ['expectedEntryDate', '2027-01-15'], ['visaKind', '13'], ['fee', '4500']]) await setK('#tForm', k, v);
+    for (const [k, v] of [['degree', 'دبلوم'], ['homeAddress', 'جدة'], ['expectedEntryDate', '2027-01-15'], ['visaKind', '13'], ['fee', '4500']]) await setK('#tForm', k, v);
     await page.click('#tSave'); await page.waitForTimeout(700);
     await page.click('#tNew'); await page.waitForSelector('#tName'); await page.fill('#tName', 'نموذج الحج'); await setK('#tForm', 'visaKind', '4'); await page.click('#tSave'); await page.waitForTimeout(700);
-    assert.deepStrictEqual((await page.evaluate(async () => (await (await fetch('/api/batch-templates')).json()).templates)).map((t) => [t.name, t.isDefault, Object.keys(t.data).length]), [['نموذج العمرة', true, 8], ['نموذج الحج', false, 1]], 'نموذجين، الأول أساسي');
+    assert.deepStrictEqual((await page.evaluate(async () => (await (await fetch('/api/batch-templates')).json()).templates)).map((t) => [t.name, t.isDefault, Object.keys(t.data).length]), [['نموذج العمرة', true, 5], ['نموذج الحج', false, 1]], 'نموذجين، الأول أساسي');
     await page.goto(base + '#/profiles/new'); await page.waitForSelector('#ptpl');
-    assert.deepStrictEqual(await page.evaluate(() => ['degree', 'passportType', 'religion', 'homeAddress', 'entryPoint', 'expectedEntryDate', 'sponsorName', 'visaNumber', 'unifiedNumber', 'visaKind', 'fee'].map((k) => document.querySelector('#peditor [data-k=' + k + ']').value)), ['دبلوم', '1', '1', 'جدة', '17', '2027-01-15', '', '', '', '13', '4500'], 'النموذج الأساسي اتعبّى والباقي فاضي');
+    assert.deepStrictEqual(await page.evaluate(() => ['degree', 'homeAddress', 'expectedEntryDate', 'sponsorName', 'visaNumber', 'unifiedNumber', 'visaKind', 'fee'].map((k) => document.querySelector('#peditor [data-k=' + k + ']').value)), ['دبلوم', 'جدة', '2027-01-15', '', '', '', '13', '4500'], 'النموذج الأساسي اتعبّى والباقي فاضي');
     await page.selectOption('#ptpl', { label: 'نموذج الحج' }); assert.strictEqual(await page.evaluate(() => document.querySelector('#peditor [data-k=visaKind]').value), '4', 'تبديل النموذج');
     /* ملف الضبط: الرقمين تحت الاسم + نتيجة «التفويض على تأشيرة» بتتحط في الخانات من غير حفظ */
     await page.goto(base + '#/profiles/new'); await page.waitForSelector('#visaLookup');

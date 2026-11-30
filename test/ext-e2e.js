@@ -113,7 +113,7 @@ const MOFA = {
       if (/LoadEmbassyDelegations/i.test(rq.url())) return J(SUEZ ? [{ Delegationid: '20000001', EmbassyDisplayText: 'السويس', Total: 14, Job: 'سائق حافلة', WkalaNumber: '30000001', Wkalaname: 'وكالة تجربة' }] : CAIRO ? [{ Delegationid: '20000002', EmbassyDisplayText: 'القاهرة', Total: 5, Job: 'فني', WkalaNumber: '30000001', Wkalaname: 'وكالة تجربة' }] : []);
       return J(global.__printEmpty ? [] : [{ VisaKind: 'عمل موسمي', PassportNumber: '', Name: '', Embassy: 'السويس', Gender: 'ذكر', Nationality: 'مصر', JobRelation: 'سائق حافلة', VisaEntyType: 'سفرة واحدة', VisaPeriodDuration: '90' }]);
     }
-    if (/\/enjaz\/ViewVisaDetails\/person/i.test(rq.url())) { if (rq.method() === 'POST') { global.__visaPost = rq.postData() || ''; if (!/Captcha=123456/.test(global.__visaPost)) return r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: visaLookupFixture }); } return r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: global.__cairoOnly ? visaResultFixture.replace("'320':{", "'3200':{") : visaResultFixture }); }
+    if (/\/enjaz\/ViewVisaDetails\/person/i.test(rq.url())) { if (rq.method() === 'POST') { global.__visaPost = rq.postData() || ''; if (/VisaNumber=1000000099/.test(global.__visaPost) && /Captcha=123456/.test(global.__visaPost)) return r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: visaLookupFixture.replace('</form>', '<div class="validation-summary-errors">لم يتم العثور على اي نتائج، يرجى التاكد من البيانات المدخلة</div></form>') }); if (!/Captcha=123456/.test(global.__visaPost)) return r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: visaLookupFixture }); } return r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: global.__cairoOnly ? visaResultFixture.replace("'320':{", "'3200':{") : visaResultFixture }); }
     if (/\/visaperson\/(getapplicantdata|GetPersonVisa)/i.test(rq.url())) {
       const page = (err) => r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: appnoSearchFixture.replace('style="display: none"><!--ERR-->', err ? '>' + err : 'style="display: none">') });
       if (rq.method() !== 'POST') return page('');
@@ -400,6 +400,16 @@ const MOFA = {
   await app.evaluate(() => window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO_CTL', data: { op: 'cancel' } }, location.origin)); await vp5.waitForEvent('close', { timeout: 15000 }).catch(() => {});
   global.__printEmpty = false;
   /* سيناريو 11: صفحة استعلام المستند مش زي المتوقع (تحويل/دخول…) ← النظام بيتقاله، والإضافة بتكمّل بالتفويض */
+  /* سيناريو 10أ: التأشيرة مش موجودة في المنصة (التفويض) ← النتيجة بتوصل على طول من غير كابتشا تانية */
+  { const ncA = await app.evaluate(() => window.caps.length);
+    const vpA = await openVi({ name: 'تأشيرة مش موجودة', visaNumber: '1000000099', unifiedNumber: '7000000001', embassy: '', mode: 'info' });
+    await app.waitForFunction((n) => window.caps.slice(n).some((c) => c.step === 1 && c.image), ncA, { timeout: 40000 });
+    const t0 = Date.now(); const ncA2 = await app.evaluate(() => window.caps.length); await viSubmit('123456');
+    await app.waitForFunction((n) => window.caps.slice(n).some((c) => c.notFound && /لم يتم العثور/.test(c.message || '')), ncA2, { timeout: 25000 });
+    assert.ok(Date.now() - t0 < 20000, 'مفيش تأشيرة: الرد وصل بسرعة (' + (Date.now() - t0) + 'ms)');
+    assert.ok(!(await app.evaluate((n) => window.caps.slice(n).some((c) => c.image), ncA2)), 'مفيش كابتشا تانية لما التأشيرة مش موجودة');
+    await app.evaluate(() => window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO_CTL', data: { op: 'cancel' } }, location.origin));
+    await vpA.waitForEvent('close', { timeout: 15000 }).catch(() => {}); }
   /* سيناريو 10ب: المنصة بترد «لم يتم العثور» في نافذة على نفس الصفحة (من غير صفحة جديدة) ← النظام بيعرف على طول وبنكمّل بالتفويض والمهن، وإعلان المنصة مش بيتحسب */
   { const ncB = await app.evaluate(() => window.caps.length);
     const vpB = await openVi({ name: 'مستند مش موجود', visaNumber: '1000000005', docNumber: '1000000006', unifiedNumber: '7000000001', embassy: '' });

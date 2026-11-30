@@ -55,25 +55,25 @@ const GROUPS = [
     { k: 'sponsorPhone', label: 'هاتف الجهة', type: 'text', scope: 'profile', max: 20 }
   ] },
   { id: 'entry', title: 'الوصول', fields: [
-    { k: 'comingThrough', label: 'وسيلة الوصول', type: 'select', opt: 'comingThrough', scope: 'both' },
-    { k: 'entryPoint', label: 'منفذ الدخول', type: 'select', opt: 'entryPoint', scope: 'both', req: true },
+    { k: 'comingThrough', label: 'وسيلة الوصول', type: 'select', opt: 'comingThrough', scope: 'both', fixed: true, auto: 'ثابت: جوا (غيّره للشخص بس لو مختلف)' },
+    { k: 'entryPoint', label: 'منفذ الدخول', type: 'select', opt: 'entryPoint', scope: 'both', req: true, fixed: true, auto: 'ثابت: مطار الملك عبدالعزيز الدولي' },
     { k: 'expectedEntryDate', label: 'التاريخ المتوقع للدخول (لو التلقائي متقفل)', type: 'date', scope: 'both', hint: 'تلقائي: يوم عمل الطلب + 17 يوم' },
     { k: 'purpose', label: 'الغرض (لو فاضي: «نوع التأشيرة لدى الجهة الطالبة»)', type: 'text', scope: 'both', max: 100 },
-    { k: 'carNumber', label: 'رقم الرحلة/السيارة', type: 'text', scope: 'both', max: 20 }
+    { k: 'carNumber', label: 'رقم الرحلة/السيارة', type: 'text', scope: 'both', max: 20, fixed: true, auto: 'ثابت: 0' }
   ] },
   { id: 'accounts', title: 'الحسابات', fields: [
     { k: 'fee', label: 'تكلفة الفرد (ج) — إجمالي اللي بيدفعه الشخص', type: 'number', scope: 'both', hint: 'مثلاً: 4500 (فحص طبي + معمل + باقي الإجراءات)' }
   ] },
   { id: 'defaults', title: 'قيم افتراضية للأشخاص', fields: [
-    { k: 'passportType', label: 'نوع الجواز', type: 'select', opt: 'passportType', scope: 'both', req: true },
-    { k: 'issueCountry', label: 'دولة الإصدار', type: 'select', opt: 'country', scope: 'both', req: true },
-    { k: 'religion', label: 'الديانة', type: 'select', opt: 'religion', scope: 'both', req: true, auto: 'لو فاضية: الإسلام' },
-    { k: 'social', label: 'الحالة الاجتماعية', type: 'select', opt: 'social', scope: 'both', req: true },
+    { k: 'passportType', label: 'نوع الجواز', type: 'select', opt: 'passportType', scope: 'both', req: true, fixed: true, auto: 'ثابت: عادي' },
+    { k: 'issueCountry', label: 'دولة الإصدار', type: 'select', opt: 'country', scope: 'both', req: true, fixed: true, auto: 'ثابت: مصر' },
+    { k: 'religion', label: 'الديانة', type: 'select', opt: 'religion', scope: 'both', req: true, fixed: true, auto: 'ثابت: الإسلام (لو الشخص غير مسلم غيّرها له هنا)' },
+    { k: 'social', label: 'الحالة الاجتماعية', type: 'select', opt: 'social', scope: 'both', req: true, fixed: true, auto: 'ثابت: متزوج (غيّرها للشخص لو مختلف)' },
     { k: 'degree', label: 'المؤهل العلمي', type: 'text', scope: 'both', max: 50, req: true },
     { k: 'degreeSource', label: 'مصدر المؤهل', type: 'text', scope: 'both', max: 50, req: true },
     { k: 'homeAddress', label: 'عنوان السكن داخل السعودية', type: 'text', scope: 'both', max: 200, req: true },
     { k: 'email', label: 'البريد الإلكتروني', type: 'text', scope: 'both', req: true, hint: 'لو فاضي: nisrelkhaleeg2@gmail.com', auto: 'لو فاضي: nisrelkhaleeg2@gmail.com' },
-    { k: 'jobClass', label: 'التصنيف المهني', type: 'select', opt: 'jobClass', scope: 'both', req: true },
+    { k: 'jobClass', label: 'التصنيف المهني', type: 'select', opt: 'jobClass', scope: 'both', auto: 'بيتحدد لوحده في المنصة من اسم المهنة (سيبه فاضي)' },
     { k: 'jobText', label: 'المهنة (اسمها زي ما بتظهر في المنصة)', type: 'text', scope: 'both', req: true }
   ] }
 ];
@@ -122,7 +122,7 @@ const TAB_OF = (() => {
   const o = {}; for (const g of [...GROUPS, ...PERSON_GROUPS]) for (const f of g.fields) o[f.k] = byGroup[g.id] || 'personal';
   o.jobClass = 'visa'; o.jobText = 'visa'; return o;
 })();
-const meta = () => ({ tabs: TABS, tabOf: TAB_OF, uses: USES, groups: GROUPS, personGroups: PERSON_GROUPS, options: OPT, maxName: names.MAX });
+const meta = () => ({ tabs: TABS, tabOf: TAB_OF, uses: USES, groups: GROUPS, personGroups: PERSON_GROUPS, options: OPT, maxName: names.MAX, fixed: FIXED });
 
 const pick = (src, keys) => { const o = {}; for (const k of keys) if (src && src[k] !== undefined && src[k] !== null) o[k] = typeof src[k] === 'string' ? src[k].trim() : src[k]; return o; };
 const sanitizeProfile = (d) => pick(d, PROFILE_KEYS);
@@ -133,7 +133,12 @@ const mofaDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? Strin
 const text = (list, v) => { const o = (list || []).find(x => String(x.v) === String(v)); return o ? o.t : ''; };
 
 const DEFAULT_EMAIL = 'nisrelkhaleeg2@gmail.com'; /* إيميل المكتب: بيتكتب في المنصة ووافد والمعمل لو الشخص مالوش إيميل */
-const MED_VISA_OF = { 1: 'wv', 38: 'wv', 13: 'hu' }; /* نوع التأشيرة في إنجاز ← نوع التأشيرة في وافد */
+const MED_VISA_OF = { 1: 'wv', 38: 'wv', 13: 'hu' };
+/* قيم ثابتة لكل الأشخاص (الشخص بس يقدر يغيّرها): دولة الإصدار مصر، الديانة الإسلام، متزوج، جواز عادي، جوا، مطار الملك عبدالعزيز، رقم الرحلة 0 */
+const FIXED = { issueCountry: 'مصر', religion: '1', social: '2', passportType: '1', comingThrough: '2', entryPoint: '2', carNumber: '0' };
+/* مكان الميلاد بالعربي (المنصة): لو مكتوب بالإنجليزي من الجواز بنحوّل المحافظات المصرية */
+const PLACE_AR = { CAIRO: 'القاهرة', GIZA: 'الجيزة', GIZEH: 'الجيزة', ALEXANDRIA: 'الإسكندرية', ALEX: 'الإسكندرية', DAKAHLIA: 'الدقهلية', DAKAHLYA: 'الدقهلية', DAQAHLIA: 'الدقهلية', SHARKIA: 'الشرقية', SHARQIA: 'الشرقية', SHARKIYA: 'الشرقية', QALYUBIA: 'القليوبية', KALYOUBIA: 'القليوبية', QALIUBIYA: 'القليوبية', GHARBIA: 'الغربية', GHARBIYA: 'الغربية', MENOFIA: 'المنوفية', MONUFIA: 'المنوفية', MENOUFIA: 'المنوفية', BEHEIRA: 'البحيرة', BEHERA: 'البحيرة', BUHAYRAH: 'البحيرة', 'KAFR ELSHEIKH': 'كفر الشيخ', 'KAFR EL SHEIKH': 'كفر الشيخ', KAFRELSHEIKH: 'كفر الشيخ', DAMIETTA: 'دمياط', 'PORT SAID': 'بورسعيد', PORTSAID: 'بورسعيد', ISMAILIA: 'الإسماعيلية', SUEZ: 'السويس', FAYOUM: 'الفيوم', FAIYUM: 'الفيوم', 'BENI SUEF': 'بني سويف', BENISUEF: 'بني سويف', MINYA: 'المنيا', MENIA: 'المنيا', ASSIUT: 'أسيوط', ASYUT: 'أسيوط', SOHAG: 'سوهاج', SOHAGE: 'سوهاج', QENA: 'قنا', KENA: 'قنا', LUXOR: 'الأقصر', ASWAN: 'أسوان', 'RED SEA': 'البحر الأحمر', 'NEW VALLEY': 'الوادي الجديد', MATROUH: 'مطروح', MATRUH: 'مطروح', 'NORTH SINAI': 'شمال سيناء', 'SOUTH SINAI': 'جنوب سيناء' };
+const placeAr = (v) => { const t = String(v || '').trim(); if (!t || /[\u0600-\u06FF]/.test(t)) return t; const k = t.toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').replace(/^(EL|AL) /, '').trim(); return PLACE_AR[k] || PLACE_AR[k.replace(/ /g, '')] || PLACE_AR[k.replace(/^(EL|AL)/, '').trim()] || t; }; /* نوع التأشيرة في إنجاز ← نوع التأشيرة في وافد */
 /* التاريخ المتوقع للدخول بيتحسب تلقائي وقت عمل الطلب: النهارده (بتوقيت مصر) + عدد أيام (الافتراضي 17، 0 = متقفل) — بيتظبط من الإعدادات */
 let AUTO_ENTRY_DAYS = 17;
 const setAutoEntryDays = (n) => { const x = parseInt(n, 10); AUTO_ENTRY_DAYS = Number.isFinite(x) && x >= 0 && x <= 365 ? x : 17; };
@@ -154,6 +159,8 @@ function resolve(person, profile, files = {}) {
   { const auto = autoEntryDate(); if (auto) v.expectedEntryDate = auto; } /* تلقائي: النهارده + 17 يوم */
   /* قيم تلقائية (طلب أحمد): الديانة الإسلام · الإيميل إيميل المكتب · مدينة الفحص في وافد القاهرة — لو الشخص أو الدفعة كاتبين قيمة تانية بتغلب.
      نوع التأشيرة في وافد بيمشي ورا نوع التأشيرة في إنجاز (عمل / عمل مؤقت ← تأشيرة عمل، العمل المؤقت للحج والعمرة ← عمل موسمية) */
+  /* قيم ثابتة (طلب أحمد): بتتطبّق على كل الناس، والدفعة مش بتغيّرها — بس الشخص نفسه ممكن يتغيّر (مثلاً غير مسلم أو أعزب) */
+  for (const [k, val] of Object.entries(FIXED)) { const own = p[k]; v[k] = own !== undefined && own !== null && String(own).trim() !== '' ? String(own).trim() : val; }
   if (!v.religion) v.religion = '1';
   if (!v.email) v.email = DEFAULT_EMAIL;
   if (!v.medCity) v.medCity = 'القاهرة';
@@ -172,7 +179,7 @@ function resolve(person, profile, files = {}) {
     EFIRSTNAME: enParts.first, EFATHER: enParts.father, EGRAND: enParts.grand, EFAMILY: enParts.family,
     PASSPORTnumber: v.passportNo.toUpperCase(), PASSPORType: v.passportType, PASSPORT_ISSUE_PLACE: v.issueCountry,
     PASSPORT_ISSUE_DATE: mofaDate(v.issueDate), PASSPORT_EXPIRY_DATe: mofaDate(v.expiryDate),
-    BIRTH_PLACE: v.birthPlace, BIRTH_DATE: mofaDate(v.birthDate), PersonId: v.nationalId,
+    BIRTH_PLACE: placeAr(v.birthPlace), BIRTH_DATE: mofaDate(v.birthDate), PersonId: v.nationalId,
     RELIGION: v.religion, SOCIAL_STATUS: v.social, Sex: v.sex,
     Classify_Occupations_Id: v.jobClass, jobText: v.jobText, DEGREE: v.degree, DEGREE_SOURCE: v.degreeSource,
     ADDRESS_HOME: v.homeAddress, Personal_Email: v.email,
@@ -191,7 +198,7 @@ function resolve(person, profile, files = {}) {
   need('PASSPORTnumber', 'رقم الجواز'); need('PASSPORType', 'نوع الجواز'); need('PASSPORT_ISSUE_PLACE', 'دولة الإصدار');
   need('PASSPORT_ISSUE_DATE', 'تاريخ الإصدار'); need('PASSPORT_EXPIRY_DATe', 'تاريخ الانتهاء'); need('BIRTH_PLACE', 'مكان الميلاد'); need('BIRTH_DATE', 'تاريخ الميلاد');
   need('RELIGION', 'الديانة'); need('SOCIAL_STATUS', 'الحالة الاجتماعية'); need('Sex', 'الجنس');
-  need('Classify_Occupations_Id', 'التصنيف المهني'); need('jobText', 'المهنة'); need('DEGREE', 'المؤهل'); need('DEGREE_SOURCE', 'مصدر المؤهل');
+  need('jobText', 'المهنة'); /* التصنيف المهني مش لازم: الإضافة بتلاقيه من اسم المهنة */ need('DEGREE', 'المؤهل'); need('DEGREE_SOURCE', 'مصدر المؤهل');
   need('ADDRESS_HOME', 'عنوان السكن'); need('Personal_Email', 'البريد الإلكتروني'); need('ENTRY_POINT', 'منفذ الدخول'); need('ExpectedEntryDate', 'تاريخ الدخول المتوقع');
   for (const [k, label, max] of [['AFIRSTNAME', 'الاسم الأول (عربي)', 15], ['AFATHER', 'الأب (عربي)', 15], ['AGRAND', 'الجد (عربي)', 15], ['AFAMILY', 'العائلة (عربي)', 15],
     ['EFIRSTNAME', 'First Name', 15], ['EFATHER', 'Father', 15], ['EGRAND', 'Grand Father', 15], ['EFAMILY', 'Family Name', 15],
@@ -223,4 +230,4 @@ function expiryInfo(expiryDate, entryDate, now = new Date()) {
   return { days: Math.round((exp - today) / 86400000), short: exp < limit, expired: exp < today };
 }
 
-module.exports = { setAutoEntryDays, getAutoEntryDays, autoEntryDate, expiryInfo, meta, resolve, sanitizeProfile, sanitizePerson, PROFILE_KEYS, PERSON_KEYS, OPT, mofaDate };
+module.exports = { placeAr, FIXED, setAutoEntryDays, getAutoEntryDays, autoEntryDate, expiryInfo, meta, resolve, sanitizeProfile, sanitizePerson, PROFILE_KEYS, PERSON_KEYS, OPT, mofaDate };
