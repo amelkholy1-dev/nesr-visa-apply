@@ -195,7 +195,7 @@
     await send({ kind: 'visainfo-status', data: { text: viaApi ? 'قريت البيانات من المنصة على طول (' + apiTried.join('، ') + ')' : 'السؤال المباشر ما نفعش (' + apiErr + ')، بقرا الجدول من الصفحة' } });
     if (viaApi) {
       const foundOptA = apiCode && sel ? [...sel.options].find((o) => String(o.value) === apiCode) : null;
-      const infoA = { delegations: delegations.slice(0, 60), visaNumber: cut(labelValue('رقم الصادر'), 20), visaDate: cut(labelValue('تاريخ التأشيرة'), 12), sponsorName: cut(labelValue('الاسم'), 100), unifiedNumber: cut(labelValue('رقم الإقامة'), 12).replace(/\D/g, '').slice(0, 10), embassyCode: (apiCode || startCode).replace(/\D/g, '').slice(0, 6), embassyName: foundOptA ? cut(foundOptA.textContent, 30) : (NAMES0[apiCode] || startName), triedEmbassies: apiTried, jobs: jobs.slice(0, 60) };
+      const infoA = { delegations: delegations.slice(0, 60), visaNumber: cut(labelValue('رقم الصادر'), 20), visaDate: cut(labelValue('تاريخ التأشيرة'), 12), sponsorName: cut(labelValue('الاسم'), 100), unifiedNumber: cut(labelValue('رقم الإقامة'), 12).replace(/\D/g, '').slice(0, 10), addressRaw: cut(labelValue('العنوان'), 60), embassyCode: (apiCode || startCode).replace(/\D/g, '').slice(0, 6), embassyName: foundOptA ? cut(foundOptA.textContent, 30) : (NAMES0[apiCode] || startName), triedEmbassies: apiTried, jobs: jobs.slice(0, 60) };
       if (!infoA.sponsorName && !infoA.unifiedNumber && !jobs.length && !delegations.length) { bar('<div>⚠️ مقدرتش أقرا بيانات من الصفحة دي. اتأكد إنها نتيجة البحث، وجرّب تاني.</div>'); return; }
       const rA = await send({ kind: 'visainfo-result', data: infoA });
       bar('<div><b>' + (rA && rA.ok ? '✅ البيانات اتبعتت لملف الضبط' : '⚠️ مقدرتش أرجّع البيانات') + '</b></div>');
@@ -219,7 +219,7 @@
     }
     const foundOpt = foundCode && sel ? [...sel.options].find((o) => String(o.value) === foundCode) : null;
     await send({ kind: 'visainfo-status', data: { text: foundOpt ? 'لقيت بيانات في ' + cut(foundOpt.textContent, 30) : 'مفيش بيانات في: ' + tried.join('، ') } });
-    const info = { delegations: delegations.slice(0, 60), visaNumber: cut(labelValue('رقم الصادر'), 20), visaDate: cut(labelValue('تاريخ التأشيرة'), 12), sponsorName: cut(labelValue('الاسم'), 100), unifiedNumber: cut(labelValue('رقم الإقامة'), 12).replace(/\D/g, '').slice(0, 10), embassyCode: (foundCode || startCode).replace(/\D/g, '').slice(0, 6), embassyName: foundOpt ? cut(foundOpt.textContent, 30) : startName, triedEmbassies: tried, jobs: jobs.slice(0, 60) };
+    const info = { delegations: delegations.slice(0, 60), visaNumber: cut(labelValue('رقم الصادر'), 20), visaDate: cut(labelValue('تاريخ التأشيرة'), 12), sponsorName: cut(labelValue('الاسم'), 100), unifiedNumber: cut(labelValue('رقم الإقامة'), 12).replace(/\D/g, '').slice(0, 10), addressRaw: cut(labelValue('العنوان'), 60), embassyCode: (foundCode || startCode).replace(/\D/g, '').slice(0, 6), embassyName: foundOpt ? cut(foundOpt.textContent, 30) : startName, triedEmbassies: tried, jobs: jobs.slice(0, 60) };
     if (!info.sponsorName && !info.unifiedNumber && !jobs.length && !delegations.length) { bar('<div>⚠️ مقدرتش أقرا بيانات من الصفحة دي. اتأكد إنها نتيجة البحث، وجرّب تاني.</div>'); return; }
     const r = await send({ kind: 'visainfo-result', data: info });
     bar('<div><b>' + (r && r.ok ? '✅ البيانات اتبعتت لملف الضبط' : '⚠️ مقدرتش أرجّع البيانات') + '</b></div>' + (r && r.ok ? '<div>ارجع لتبويب النظام: راجع الخانات ودوس <b>حفظ</b>.</div>' : '<div>' + esc((r && r.error) || 'جرّب تاني') + '</div>') +
@@ -241,7 +241,7 @@
       return { visaKind: cut(col(td, 'نوع التأشيرة'), 40), embassy: cut(col(td, 'جهة القدوم'), 30), gender: cut(col(td, 'الجنس'), 10), nationality: cut(col(td, 'الجنسية'), 30), job: cut(col(td, 'صلة القرابة / المهنة'), 60), entries: cut(col(td, 'عدد مرات الدخول'), 30), residence: cut(col(td, 'مدة الاقامة باليوم'), 10).replace(/\D/g, '') }; });
     /* رقم نوع التأشيرة بيتكتب في سكربت الصفحة: var VisaKindID = '13' (نفس أرقام قايمة «نوع التأشيرة» عندنا) */
     const m = /var\s+VisaKindID\s*=\s*'(\d+)'/.exec([...document.scripts].map((x) => x.textContent).join('\n'));
-    const info = { docNumber: cut(labelValue('رقم المستند'), 20).replace(/\D/g, ''), docDate: cut(labelValue('تاريخ المستند'), 12), sponsorName: cut(labelValue('اسم الجهة الطالبة'), 100), visaKindId: m ? m[1] : '', rows };
+    const info = { addressRaw: cut(labelValue('العنوان'), 60), docNumber: cut(labelValue('رقم المستند'), 20).replace(/\D/g, ''), docDate: cut(labelValue('تاريخ المستند'), 12), sponsorName: cut(labelValue('اسم الجهة الطالبة'), 100), visaKindId: m ? m[1] : '', rows };
     await send({ kind: 'visainfo-status', data: { text: 'قريت جدول المستند: ' + rows.length + ' صف' + (document.querySelector('#gridDocumentVisaList tr.jtable-no-data-row') ? ' (الجدول فاضي: ' + cut((document.querySelector('#gridDocumentVisaList tr.jtable-no-data-row') || {}).textContent, 60) + ')' : '') } });
     if (!rows.length) {
       /* بنقول للنظام السبب بنص المنصة بدل ما نسكت */

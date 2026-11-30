@@ -46,7 +46,7 @@ const GROUPS = [
     { k: 'labJob', label: 'الوظيفة في المعمل (اختياري)', type: 'select', opt: 'labJob', scope: 'both' }
   ] },
   { id: 'declare', title: 'الإقرارات', fields: [
-    { k: 'autoDeclare', label: 'تعليم «أقر بأن المعلومات صحيحة» و«أوافق على سياسة الخصوصية» تلقائياً', type: 'select', opt: 'autoDeclare', scope: 'profile', hint: 'لو سيبته فاضي الإضافة مش هتعلّمهم' }
+    { k: 'autoDeclare', label: 'تعليم «أقر بأن المعلومات صحيحة» و«أوافق على سياسة الخصوصية» تلقائياً', type: 'select', opt: 'autoDeclare', scope: 'profile', fixed: true, auto: 'ثابت: موافق (طلب أحمد 30-11)' }
   ] },
   { id: 'sponsor', title: 'جهة العمل', fields: [
     { k: 'sponsorName', label: 'اسم الجهة', type: 'text', scope: 'profile', max: 100 },
@@ -69,8 +69,8 @@ const GROUPS = [
     { k: 'issueCountry', label: 'دولة الإصدار', type: 'select', opt: 'country', scope: 'both', req: true, fixed: true, auto: 'ثابت: مصر' },
     { k: 'religion', label: 'الديانة', type: 'select', opt: 'religion', scope: 'both', req: true, fixed: true, auto: 'ثابت: الإسلام (لو الشخص غير مسلم غيّرها له هنا)' },
     { k: 'social', label: 'الحالة الاجتماعية', type: 'select', opt: 'social', scope: 'both', req: true, fixed: true, auto: 'ثابت: متزوج (غيّرها للشخص لو مختلف)' },
-    { k: 'degree', label: 'المؤهل العلمي', type: 'text', scope: 'both', max: 50, req: true },
-    { k: 'degreeSource', label: 'مصدر المؤهل', type: 'text', scope: 'both', max: 50, req: true },
+    { k: 'degree', label: 'المؤهل العلمي', type: 'text', scope: 'both', max: 50, req: true, fixed: true, auto: 'ثابت: بدون (غيّره للشخص لو عنده مؤهل)' },
+    { k: 'degreeSource', label: 'مصدر المؤهل', type: 'text', scope: 'both', max: 50, req: true, fixed: true, auto: 'ثابت: بدون' },
     { k: 'homeAddress', label: 'عنوان السكن داخل السعودية', type: 'text', scope: 'both', max: 200, req: true },
     { k: 'email', label: 'البريد الإلكتروني', type: 'text', scope: 'both', req: true, hint: 'لو فاضي: nisrelkhaleeg2@gmail.com', auto: 'لو فاضي: nisrelkhaleeg2@gmail.com' },
     { k: 'jobClass', label: 'التصنيف المهني', type: 'select', opt: 'jobClass', scope: 'both', auto: 'بيتحدد لوحده في المنصة من اسم المهنة (سيبه فاضي)' },
@@ -135,7 +135,7 @@ const text = (list, v) => { const o = (list || []).find(x => String(x.v) === Str
 const DEFAULT_EMAIL = 'nisrelkhaleeg2@gmail.com'; /* إيميل المكتب: بيتكتب في المنصة ووافد والمعمل لو الشخص مالوش إيميل */
 const MED_VISA_OF = { 1: 'wv', 38: 'wv', 13: 'hu' };
 /* قيم ثابتة لكل الأشخاص (الشخص بس يقدر يغيّرها): دولة الإصدار مصر، الديانة الإسلام، متزوج، جواز عادي، جوا، مطار الملك عبدالعزيز، رقم الرحلة 0 */
-const FIXED = { issueCountry: 'مصر', religion: '1', social: '2', passportType: '1', comingThrough: '2', entryPoint: '2', carNumber: '0' };
+const FIXED = { issueCountry: 'مصر', religion: '1', social: '2', passportType: '1', comingThrough: '2', entryPoint: '2', carNumber: '0', degree: 'بدون', degreeSource: 'بدون', autoDeclare: '1' /* الإقرارين: موافق دايماً (طلب أحمد صراحة 30-11) */ };
 /* مكان الميلاد بالعربي (المنصة): لو مكتوب بالإنجليزي من الجواز بنحوّل المحافظات المصرية */
 const PLACE_AR = { CAIRO: 'القاهرة', GIZA: 'الجيزة', GIZEH: 'الجيزة', ALEXANDRIA: 'الإسكندرية', ALEX: 'الإسكندرية', DAKAHLIA: 'الدقهلية', DAKAHLYA: 'الدقهلية', DAQAHLIA: 'الدقهلية', SHARKIA: 'الشرقية', SHARQIA: 'الشرقية', SHARKIYA: 'الشرقية', QALYUBIA: 'القليوبية', KALYOUBIA: 'القليوبية', QALIUBIYA: 'القليوبية', GHARBIA: 'الغربية', GHARBIYA: 'الغربية', MENOFIA: 'المنوفية', MONUFIA: 'المنوفية', MENOUFIA: 'المنوفية', BEHEIRA: 'البحيرة', BEHERA: 'البحيرة', BUHAYRAH: 'البحيرة', 'KAFR ELSHEIKH': 'كفر الشيخ', 'KAFR EL SHEIKH': 'كفر الشيخ', KAFRELSHEIKH: 'كفر الشيخ', DAMIETTA: 'دمياط', 'PORT SAID': 'بورسعيد', PORTSAID: 'بورسعيد', ISMAILIA: 'الإسماعيلية', SUEZ: 'السويس', FAYOUM: 'الفيوم', FAIYUM: 'الفيوم', 'BENI SUEF': 'بني سويف', BENISUEF: 'بني سويف', MINYA: 'المنيا', MENIA: 'المنيا', ASSIUT: 'أسيوط', ASYUT: 'أسيوط', SOHAG: 'سوهاج', SOHAGE: 'سوهاج', QENA: 'قنا', KENA: 'قنا', LUXOR: 'الأقصر', ASWAN: 'أسوان', 'RED SEA': 'البحر الأحمر', 'NEW VALLEY': 'الوادي الجديد', MATROUH: 'مطروح', MATRUH: 'مطروح', 'NORTH SINAI': 'شمال سيناء', 'SOUTH SINAI': 'جنوب سيناء' };
 const placeAr = (v) => { const t = String(v || '').trim(); if (!t || /[\u0600-\u06FF]/.test(t)) return t; const k = t.toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').replace(/^(EL|AL) /, '').trim(); return PLACE_AR[k] || PLACE_AR[k.replace(/ /g, '')] || PLACE_AR[k.replace(/^(EL|AL)/, '').trim()] || t; }; /* نوع التأشيرة في إنجاز ← نوع التأشيرة في وافد */

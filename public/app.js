@@ -90,6 +90,8 @@
     $('#capCancel').onclick = () => { visaCtl('cancel'); const b = $('#visaCapBox'); if (b) b.innerHTML = ''; };
   }
   /* نتيجة «التفويض على تأشيرة»: بيانات الجهة بتتحط في خانات ملف الضبط المفتوح، وقايمة التفاويض/المهن بتظهر تختار منها (من غير حفظ، إنت اللي بتراجع وتدوس حفظ) */
+  /* «العنوان» في المنصة بيجي أرقام زي «0, 125322602, 0, 1»: الرقم التاني شكله تليفون الجهة (012-5322602) — بنحطه في «هاتف الجهة» للمراجعة. العنوان نفسه مش موجود */
+  const phoneFromAddr = (raw) => { const parts = String(raw || '').split(/[,،]/).map((x) => x.replace(/\D/g, '')); const p = parts.find((x) => x.length >= 8 && x.length <= 10); return p ? (p.startsWith('0') ? p : '0' + p) : ''; };
   function onVisaInfo(d) {
     clearTimeout(capTimer); { const cb = $('#visaCapBox'); if (cb) cb.innerHTML = ''; } visaLogAdd('وصلت نتيجة التفويض على تأشيرة');
     const ed = $('#peditor'); const has = (k) => ed && ed.querySelector(`[data-k="${k}"]`);
@@ -98,6 +100,7 @@
     const done = [];
     if (put('sponsorName', d.sponsorName)) done.push('اسم جهة العمل');
     if (put('sponsorNumber', d.unifiedNumber)) done.push('رقم الجهة');
+    { const ph = phoneFromAddr(d.addressRaw); if (ph && !(has('sponsorPhone') || {}).value && put('sponsorPhone', ph)) done.push('هاتف الجهة (' + ph + ' — من «العنوان» في المنصة، راجعه)'); }
     if (put('visaDate', d.visaDate)) done.push('تاريخ التأشيرة');
     put('unifiedNumber', d.unifiedNumber); if (!(has('visaNumber') || {}).value) put('visaNumber', d.visaNumber);
     if (put('embassy', d.embassyCode)) done.push('الممثلية (' + (d.embassyName || d.embassyCode) + ')' + ((d.triedEmbassies || []).length > 1 ? ' — جرّبنا: ' + d.triedEmbassies.join('، ') : ''));
@@ -142,6 +145,7 @@
     const jobs = uniq('job'); if (jobs.length === 1 && !(has('jobText') || {}).value && put('jobText', jobs[0])) done.push('المهنة (' + jobs[0] + ')');
     const embs = uniq('embassy'); const code = embs.length === 1 ? (opt('embassy').find((o) => o.t === embs[0]) || {}).v : ''; if (code && !(has('embassy') || {}).value && put('embassy', code)) done.push('الممثلية (' + embs[0] + ')');
     if (d.sponsorName && !(has('sponsorName') || {}).value && put('sponsorName', d.sponsorName)) done.push('اسم الجهة');
+    { const ph = phoneFromAddr(d.addressRaw); if (ph && !(has('sponsorPhone') || {}).value && put('sponsorPhone', ph)) done.push('هاتف الجهة (' + ph + ' — من «العنوان» في المنصة، راجعه)'); }
     if (d.docNumber && put('docNumber', d.docNumber)) done.push('رقم مستند التأشيرة (' + d.docNumber + ')');
     const box = $('#visaDocBox');
     if (box) box.innerHTML = `<div class="card" style="background:var(--warn-bg);border-color:#ecd9a8;margin-top:8px"><b>من مستند التأشيرة${d.docNumber ? ' رقم ' + e(d.docNumber) : ''}${d.docDate ? ' (' + e(d.docDate) + ')' : ''}</b>

@@ -38,7 +38,7 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.goto(base + '#/profiles/new'); await page.waitForSelector('#pname'); assert.ok(await page.isVisible('.ptabs'), 'تبويبات الدفعة ظاهرة');
     assert.deepStrictEqual(await page.$$eval('.ptabs .tabb', (b) => b.map((x) => x.textContent.trim())), ['التأشيرة (إنجاز)', 'الفحص الطبي (وافد)', 'المعامل', 'الخطابات', 'افتراضيات الأشخاص', 'الحسابات'], 'كل تبويب لخدمة');
     await page.fill('#pname', 'دفعة اختبار');
-    for (const [k, v] of [['visaKind', '38'], ['embassy', '320'], ['nationality', 'EGY'], ['sponsorName', 'شركة اختبار'], ['degree', 'دبلوم'], ['degreeSource', 'مصر'], ['homeAddress', 'جدة'], ['email', 'hr@example.com'], ['jobText', 'سائق حافلة'], ['expectedEntryDate', '2027-01-15'], ['fee', '4500'], ['visaNumber', '1306311796']]) await setK('#peditor', k, v);
+    for (const [k, v] of [['visaKind', '38'], ['embassy', '320'], ['nationality', 'EGY'], ['sponsorName', 'شركة اختبار'], ['homeAddress', 'جدة'], ['email', 'hr@example.com'], ['jobText', 'سائق حافلة'], ['expectedEntryDate', '2027-01-15'], ['fee', '4500'], ['visaNumber', '1306311796']]) await setK('#peditor', k, v);
     await page.check('#pdef'); await page.click('#psave'); await page.waitForURL(/#\/profiles\/\d+/); await page.waitForTimeout(500);
 
     // شخص جديد + MRZ
@@ -121,14 +121,14 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     assert.ok(!(await page.textContent('#top')).includes('إعدادات التصدير'), 'تبويب إعدادات التصدير اتشال');
     /* ضبط النموذج: أكتر من نموذج، وأي دفعة جديدة تتعبّى من النموذج الأساسي (أو اللي تختاره) */
     await page.evaluate(() => fetch('/api/batch-templates', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ templates: [] }) })); /* القاعدة ممكن تكون مشتركة مع اختبار الـ API */
-    await page.goto(base + '#/profiles/new'); await page.waitForSelector('#pname'); assert.strictEqual(await page.locator('#ptpl').count(), 0, 'مفيش نماذج: الدفعة الجديدة فاضية'); assert.strictEqual(await page.evaluate(() => document.querySelector('#peditor [data-k=degree]').value), '');
+    await page.goto(base + '#/profiles/new'); await page.waitForSelector('#pname'); assert.strictEqual(await page.locator('#ptpl').count(), 0, 'مفيش نماذج: الدفعة الجديدة فاضية'); assert.strictEqual(await page.locator('#peditor [data-k=degree]').count(), 0, 'المؤهل ثابت «بدون» ومش في فورم الدفعة');
     await page.goto(base + '#/templates'); await page.waitForSelector('#tNew'); await page.click('#tNew'); await page.waitForSelector('#tName'); await page.fill('#tName', 'نموذج العمرة');
-    for (const [k, v] of [['degree', 'دبلوم'], ['homeAddress', 'جدة'], ['expectedEntryDate', '2027-01-15'], ['visaKind', '13'], ['fee', '4500']]) await setK('#tForm', k, v);
+    for (const [k, v] of [['homeAddress', 'جدة'], ['expectedEntryDate', '2027-01-15'], ['visaKind', '13'], ['fee', '4500']]) await setK('#tForm', k, v);
     await page.click('#tSave'); await page.waitForTimeout(700);
     await page.click('#tNew'); await page.waitForSelector('#tName'); await page.fill('#tName', 'نموذج الحج'); await setK('#tForm', 'visaKind', '4'); await page.click('#tSave'); await page.waitForTimeout(700);
-    assert.deepStrictEqual((await page.evaluate(async () => (await (await fetch('/api/batch-templates')).json()).templates)).map((t) => [t.name, t.isDefault, Object.keys(t.data).length]), [['نموذج العمرة', true, 5], ['نموذج الحج', false, 1]], 'نموذجين، الأول أساسي');
+    assert.deepStrictEqual((await page.evaluate(async () => (await (await fetch('/api/batch-templates')).json()).templates)).map((t) => [t.name, t.isDefault, Object.keys(t.data).length]), [['نموذج العمرة', true, 4], ['نموذج الحج', false, 1]], 'نموذجين، الأول أساسي');
     await page.goto(base + '#/profiles/new'); await page.waitForSelector('#ptpl');
-    assert.deepStrictEqual(await page.evaluate(() => ['degree', 'homeAddress', 'expectedEntryDate', 'sponsorName', 'visaNumber', 'unifiedNumber', 'visaKind', 'fee'].map((k) => document.querySelector('#peditor [data-k=' + k + ']').value)), ['دبلوم', 'جدة', '2027-01-15', '', '', '', '13', '4500'], 'النموذج الأساسي اتعبّى والباقي فاضي');
+    assert.deepStrictEqual(await page.evaluate(() => ['homeAddress', 'expectedEntryDate', 'sponsorName', 'visaNumber', 'unifiedNumber', 'visaKind', 'fee'].map((k) => document.querySelector('#peditor [data-k=' + k + ']').value)), ['جدة', '2027-01-15', '', '', '', '13', '4500'], 'النموذج الأساسي اتعبّى والباقي فاضي');
     await page.selectOption('#ptpl', { label: 'نموذج الحج' }); assert.strictEqual(await page.evaluate(() => document.querySelector('#peditor [data-k=visaKind]').value), '4', 'تبديل النموذج');
     /* ملف الضبط: الرقمين تحت الاسم + نتيجة «التفويض على تأشيرة» بتتحط في الخانات من غير حفظ */
     await page.goto(base + '#/profiles/new'); await page.waitForSelector('#visaLookup');
@@ -137,10 +137,11 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.waitForSelector('#capImg'); assert.ok((await page.evaluate(() => (window.__visaLog || []).join(' '))).includes('وصلت صورة الكابتشا'), 'السجل بيتحفظ في الذاكرة'); assert.strictEqual(await page.locator('#visaLog').count(), 0, 'السجل مش ظاهر على الشاشة'); await page.fill('#capIn', 'a1B2'); await page.click('#capGo');
     await page.waitForFunction(() => window.__ctl.length > 0);
     assert.deepStrictEqual(await page.evaluate(() => window.__ctl), [{ op: 'submit', captcha: 'a1B2' }], 'الكابتشا اللي كتبتها بتتبعت للإضافة');
-    await page.evaluate(() => window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_VISAINFO_RESULT', data: { visaNumber: '1000000001', visaDate: '1447/09/25', sponsorName: 'شركة تجربة للنقل', unifiedNumber: '7000000001', embassyCode: '320', embassyName: 'السويس',
+    await page.evaluate(() => window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_VISAINFO_RESULT', data: { addressRaw: '0, 125322602, 0, 1', visaNumber: '1000000001', visaDate: '1447/09/25', sponsorName: 'شركة تجربة للنقل', unifiedNumber: '7000000001', embassyCode: '320', embassyName: 'السويس',
       jobs: [{ count: '8', job: 'سائق حافلة', nationality: 'مصر', embassy: 'السويس', remaining: '0' }, { count: '5', job: 'فني', nationality: 'مصر', embassy: 'القاهرة', remaining: '2' }],
       delegations: [{ number: '20000001', embassy: 'السويس', count: '8', job: 'سائق حافلة', agencyNumber: '30000001', agencyName: 'وكالة تجربة' }, { number: '20000002', embassy: 'القاهرة', count: '5', job: 'فني', agencyNumber: '30000001', agencyName: 'وكالة تجربة' }] } }, location.origin));
     await page.waitForFunction(() => document.querySelector('#peditor [data-k=sponsorName]').value === 'شركة تجربة للنقل');
+    assert.strictEqual(await page.inputValue('#peditor [data-k=sponsorPhone]'), '0125322602', 'هاتف الجهة من «العنوان» في المنصة');
     assert.strictEqual(await page.evaluate(() => document.querySelector('#peditor [data-k=visaDate]').value), '1447/09/25', 'تاريخ التأشيرة اتملى للخطابات');
     assert.deepStrictEqual(await page.evaluate(() => ['sponsorNumber', 'unifiedNumber', 'visaNumber', 'embassy', 'jobText', 'nationality'].map((k) => document.querySelector('#peditor [data-k=' + k + ']').value)), ['7000000001', '7000000001', '1000000001', '320', '', 'EGY'], 'بيانات الجهة اتملّت والمهنة مستنية الاختيار');
     assert.strictEqual(await page.locator('input[name=visaPickRow]').count(), 2, 'قايمة التفاويض للاختيار');
