@@ -104,6 +104,15 @@ const MOFA = {
     if (/\/Base\/GetResidenceDurations/.test(rq.url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ Value: 90, Text: '90' }]) });
     if (/GetOccupationsByClassificationId/.test(rq.url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(/jobClassificationId=832/.test(rq.url()) ? [{ Value: 8321, Text: 'سائق سيارة' }, { Value: 8322, Text: 'سائق حافلة' }] : [{ Value: 1431, Text: 'مدير فندق' }]) });
     if (/\/enjaz\/getvisainformation\/person/i.test(rq.url())) return r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: visaLookupFixture });
+    /* العناوين اللي جداول المنصة بتسألها (الإضافة بتسألها على طول). __jtBroken ← بتفشل عشان نجرّب الرجوع لقراية الجدول */
+    if (/\/(Enjaz\/LoadVisaDetails|Enjaz\/LoadEmbassyDelegations|Base\/JTableGetDocumentVisaList)/i.test(rq.url())) {
+      global.__jtCalls = (global.__jtCalls || 0) + 1; if (global.__jtBroken) return r.fulfill({ status: 500, contentType: 'text/html', body: 'err' });
+      const emb = new URLSearchParams(rq.postData() || '').get('EmbassyId'); const J = (recs) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Result: 'OK', Records: recs }) });
+      const SUEZ = !global.__cairoOnly && emb === '320', CAIRO = emb === '302';
+      if (/LoadVisaDetails/i.test(rq.url())) return J(SUEZ ? [{ Count: 8, Used: 5, JobOrrelation: 'سائق حافلة', NationalityDisplayText: 'مصر', EmbassyDisplayText: 'السويس', Name: '' }] : CAIRO ? [{ Count: 5, Used: 5, JobOrrelation: 'فني', NationalityDisplayText: 'مصر', EmbassyDisplayText: 'القاهرة', Name: '' }] : []);
+      if (/LoadEmbassyDelegations/i.test(rq.url())) return J(SUEZ ? [{ Delegationid: '20000001', EmbassyDisplayText: 'السويس', Total: 14, Job: 'سائق حافلة', WkalaNumber: '30000001', Wkalaname: 'وكالة تجربة' }] : CAIRO ? [{ Delegationid: '20000002', EmbassyDisplayText: 'القاهرة', Total: 5, Job: 'فني', WkalaNumber: '30000001', Wkalaname: 'وكالة تجربة' }] : []);
+      return J(global.__printEmpty ? [] : [{ VisaKind: 'عمل موسمي', PassportNumber: '', Name: '', Embassy: 'السويس', Gender: 'ذكر', Nationality: 'مصر', JobRelation: 'سائق حافلة', VisaEntyType: 'سفرة واحدة', VisaPeriodDuration: '90' }]);
+    }
     if (/\/enjaz\/ViewVisaDetails\/person/i.test(rq.url())) { if (rq.method() === 'POST') { global.__visaPost = rq.postData() || ''; if (!/Captcha=123456/.test(global.__visaPost)) return r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: visaLookupFixture }); } return r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: global.__cairoOnly ? visaResultFixture.replace("'320':{", "'3200':{") : visaResultFixture }); }
     if (/\/visaperson\/(getapplicantdata|GetPersonVisa)/i.test(rq.url())) {
       const page = (err) => r.fulfill({ status: 200, contentType: 'text/html;charset=utf-8', body: appnoSearchFixture.replace('style="display: none"><!--ERR-->', err ? '>' + err : 'style="display: none">') });
@@ -360,7 +369,7 @@ const MOFA = {
   assert.deepStrictEqual(vi.jobs, [{ count: '8', job: 'سائق حافلة', nationality: 'مصر', embassy: 'السويس', remaining: '3' }], 'المهن: السويس');
   await vpage.waitForEvent('close', { timeout: 15000 }).catch(() => {}); assert.ok(vpage.isClosed(), 'تبويب المنصة اتقفل لوحده بعد الخطوتين');
   /* سيناريو 14 (التفويض بس، mode=info): البيانات في القاهرة مش السويس ← الإضافة تجرّب لوحدها وتقف عند أول واحدة فيها بيانات */
-  global.__cairoOnly = true;
+  global.__cairoOnly = true; global.__jtBroken = true; /* هنا كمان بنجرّب الرجوع لقراية الجدول لو السؤال المباشر فشل */
   const nVisa6 = await app.evaluate(() => window.visa.length); const nCaps6 = await app.evaluate(() => window.caps.length);
   const vp6 = await openVi({ name: 'ملف تجربة', visaNumber: '1000000001', unifiedNumber: '7000000001', embassy: '', mode: 'info' });
   await app.waitForFunction((n) => window.caps.length > n, nCaps6, { timeout: 40000 });
@@ -369,7 +378,8 @@ const MOFA = {
   const v6 = await app.evaluate(() => window.visa[window.visa.length - 1]);
   assert.deepStrictEqual([v6.embassyCode, v6.embassyName, v6.triedEmbassies], ['302', 'القاهرة', ['السويس', 'القاهرة']], 'جرّب السويس ثم القاهرة: ' + JSON.stringify([v6.embassyCode, v6.triedEmbassies]));
   assert.deepStrictEqual(v6.delegations.map((x) => x.embassy), ['القاهرة'], 'تفاويض القاهرة بس');
-  await vp6.waitForEvent('close', { timeout: 15000 }).catch(() => {}); global.__cairoOnly = false;
+  await vp6.waitForEvent('close', { timeout: 15000 }).catch(() => {}); global.__cairoOnly = false; global.__jtBroken = false;
+  assert.ok(global.__jtCalls > 0, 'الإضافة سألت المنصة على طول');
   /* سيناريو 12: «مستند التأشيرة بس» (mode=doc) — كابتشا واحدة والتبويب بيتقفل بعد النتيجة */
   global.__printUrl = '';
   const nDocs = await app.evaluate(() => window.docs.length); const nCaps4 = await app.evaluate(() => window.caps.length);

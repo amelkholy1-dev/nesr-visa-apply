@@ -105,10 +105,22 @@
       await sleep(150);
     }
   };
+  /* الجداول في المنصة بتجيب بياناتها من عناوين ثابتة (نفس اللي الصفحة بتسألها): بنسألها إحنا على طول ونستنى الرد الحقيقي،
+     بدل ما نستنى الجدول يرسم ونخمّن إنه فاضي (ده كان سبب «مرة يجيب ومرة لأ» والبطء، خصوصاً والتبويب في الخلفية). لو السؤال فشل بنرجع لقراية الجدول. */
+  async function jt(url, body) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
+    try {
+      const r = await fetch(url, { method: 'POST', credentials: 'same-origin', signal: ctl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/javascript, */*; q=0.01' }, body: body || '' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(); if (!j || String(j.Result || '').toUpperCase() !== 'OK' || !Array.isArray(j.Records)) throw new Error(String((j && (j.Message || j.Result)) || 'رد مش مفهوم').slice(0, 80));
+      return j.Records;
+    } finally { clearTimeout(t); }
+  }
+  const jobRow = (x) => ({ count: Number(x.Count) === 0 ? 'ملغاة' : cut(x.Count, 6), job: cut(x.JobOrrelation, 60), nationality: cut(x.NationalityDisplayText, 30), embassy: cut(x.EmbassyDisplayText, 30), remaining: cut(String((Number(x.Count) || 0) - (Number(x.Used) || 0)), 6) });
+  const delRow = (x) => ({ number: cut(x.Delegationid, 20), embassy: cut(x.EmbassyDisplayText, 30), count: cut(x.Total, 6), job: cut(x.Job, 60), agencyNumber: cut(x.WkalaNumber, 20), agencyName: cut(x.Wkalaname, 80) });
   const labelValue = (label) => { for (const l of document.querySelectorAll('label.control-label')) { if (norm(l.textContent) === label) { const d = l.nextElementSibling; return d ? norm(d.textContent) : ''; } } return ''; };
   async function runResult() {
     bar('<span>🔎 بقرا بيانات التأشيرة من النتيجة…</span>');
-    await settle('dvJobsGrid'); if (byId('dvDelegationsInEmbassies')) await settle('dvDelegationsInEmbassies');
     const sel = document.getElementById('EmbassyID'); const opt = sel && sel.selectedOptions && sel.selectedOptions[0];
     const startCode = sel ? String(sel.value || '') : ''; const startName = opt ? cut(opt.textContent, 30) : '';
     const rowsOf = (gridId) => [...document.querySelectorAll('#' + gridId + ' tr.jtable-data-row')].map((tr) => [...tr.children].map((c) => norm(c.textContent)));
@@ -119,10 +131,31 @@
     });
     let jobs = [], delegations = [];
     const merge = (g) => { jobs = jobs.concat(g.jobs); delegations = delegations.concat(g.delegations); };
+    const NAMES0 = { '320': 'السويس', '302': 'القاهرة', '321': 'الإسكندرية' };
+    /* الطريقة السريعة: نسأل المنصة على طول لكل ممثلية (الممثلية الحالية الأول، وبعدها السويس ثم القاهرة ثم الإسكندرية) */
+    let viaApi = false; let apiCode = ''; const apiTried = []; let apiErr = '';
+    try {
+      const order = [startCode, '320', '302', '321'].filter((c, i, a) => c && a.indexOf(c) === i);
+      for (const code of order) {
+        const [js, ds] = await Promise.all([jt('/Enjaz/LoadVisaDetails', 'EmbassyId=' + encodeURIComponent(code)), byId('dvDelegationsInEmbassies') ? jt('/Enjaz/LoadEmbassyDelegations', 'EmbassyId=' + encodeURIComponent(code)) : Promise.resolve([])]);
+        viaApi = true; const o = sel && [...sel.options].find((x) => String(x.value) === code); apiTried.push(o ? cut(o.textContent, 30) : (NAMES0[code] || code));
+        if (js.length || ds.length) { jobs = js.map(jobRow); delegations = ds.map(delRow); apiCode = code; break; }
+      }
+    } catch (e) { apiErr = String(e && e.message || e).slice(0, 80); viaApi = false; jobs = []; delegations = []; }
+    await send({ kind: 'visainfo-status', data: { text: viaApi ? 'قريت البيانات من المنصة على طول (' + apiTried.join('، ') + ')' : 'السؤال المباشر ما نفعش (' + apiErr + ')، بقرا الجدول من الصفحة' } });
+    if (viaApi) {
+      const foundOptA = apiCode && sel ? [...sel.options].find((o) => String(o.value) === apiCode) : null;
+      const infoA = { delegations: delegations.slice(0, 60), visaNumber: cut(labelValue('رقم الصادر'), 20), visaDate: cut(labelValue('تاريخ التأشيرة'), 12), sponsorName: cut(labelValue('الاسم'), 100), unifiedNumber: cut(labelValue('رقم الإقامة'), 12).replace(/\D/g, '').slice(0, 10), embassyCode: (apiCode || startCode).replace(/\D/g, '').slice(0, 6), embassyName: foundOptA ? cut(foundOptA.textContent, 30) : (NAMES0[apiCode] || startName), triedEmbassies: apiTried, jobs: jobs.slice(0, 60) };
+      if (!infoA.sponsorName && !infoA.unifiedNumber && !jobs.length && !delegations.length) { bar('<div>⚠️ مقدرتش أقرا بيانات من الصفحة دي. اتأكد إنها نتيجة البحث، وجرّب تاني.</div>'); return; }
+      const rA = await send({ kind: 'visainfo-result', data: infoA });
+      bar('<div><b>' + (rA && rA.ok ? '✅ البيانات اتبعتت لملف الضبط' : '⚠️ مقدرتش أرجّع البيانات') + '</b></div>');
+      return;
+    }
     /* لو الممثلية اللي بدأنا بيها مفيهاش بيانات: بنجرّب السويس ثم القاهرة ثم الإسكندرية (بنبدّل «عرض التأشيرات الموجودة في ممثلية» لوحدنا) ونقف عند أول واحدة فيها بيانات */
     const NAMES = { '320': 'السويس', '302': 'القاهرة', '321': 'الإسكندرية' };
     const hasData = (g) => g.jobs.length > 0 || g.delegations.length > 0;
     let foundCode = '';
+    await settle('dvJobsGrid'); if (byId('dvDelegationsInEmbassies')) await settle('dvDelegationsInEmbassies');
     { const g0 = grab(); merge(g0); if (hasData(g0)) foundCode = startCode; }
     const tried = [startName || startCode];
     for (const code of ['320', '302', '321']) {
@@ -146,10 +179,15 @@
   /* الخطوة 2: نتيجة «مستند تأشيرة»: نوع التأشيرة وعدد الدخول ومدة الإقامة والمهنة وجهة القدوم */
   async function runDoc(ctx) {
     bar('<span>🔎 بقرا مستند التأشيرة…</span>');
-    await settle('gridDocumentVisaList');
+    /* الطريقة السريعة: نفس العنوان اللي الجدول بيسأله */
+    let apiRows = null;
+    try { apiRows = (await jt('/Base/JTableGetDocumentVisaList', '')).slice(0, 60).map((x) => ({ visaKind: cut(x.VisaKind, 40), embassy: cut(x.Embassy, 30), gender: cut(x.Gender, 10), nationality: cut(x.Nationality, 30), job: cut(x.JobRelation, 60), entries: cut(x.VisaEntyType, 30), residence: cut(x.VisaPeriodDuration, 10).replace(/\D/g, '') }));
+      await send({ kind: 'visainfo-status', data: { text: 'قريت مستند التأشيرة من المنصة على طول: ' + apiRows.length + ' صف' } }); }
+    catch (e) { apiRows = null; await send({ kind: 'visainfo-status', data: { text: 'السؤال المباشر للمستند ما نفعش (' + String(e && e.message || e).slice(0, 60) + ')، بقرا الجدول' } }); }
+    if (!apiRows) await settle('gridDocumentVisaList');
     const heads = [...document.querySelectorAll('#tblDocumentVisaList thead th')].map((th) => norm(th.textContent));
     const col = (td, title) => { const i = heads.indexOf(title); return i >= 0 ? norm(td[i]) : ''; };
-    const rows = [...document.querySelectorAll('#gridDocumentVisaList tr.jtable-data-row')].slice(0, 60).map((tr) => { const td = [...tr.children].map((c) => c.textContent);
+    const rows = apiRows || [...document.querySelectorAll('#gridDocumentVisaList tr.jtable-data-row')].slice(0, 60).map((tr) => { const td = [...tr.children].map((c) => c.textContent);
       return { visaKind: cut(col(td, 'نوع التأشيرة'), 40), embassy: cut(col(td, 'جهة القدوم'), 30), gender: cut(col(td, 'الجنس'), 10), nationality: cut(col(td, 'الجنسية'), 30), job: cut(col(td, 'صلة القرابة / المهنة'), 60), entries: cut(col(td, 'عدد مرات الدخول'), 30), residence: cut(col(td, 'مدة الاقامة باليوم'), 10).replace(/\D/g, '') }; });
     /* رقم نوع التأشيرة بيتكتب في سكربت الصفحة: var VisaKindID = '13' (نفس أرقام قايمة «نوع التأشيرة» عندنا) */
     const m = /var\s+VisaKindID\s*=\s*'(\d+)'/.exec([...document.scripts].map((x) => x.textContent).join('\n'));
