@@ -92,7 +92,7 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     }
     const pay = await page.evaluate(async (pid) => (await fetch('/api/people/' + pid + '/payload')).json(), id);
     console.log('issues:', pay.issues);
-    assert.strictEqual(pay.mofa.VisaKind, '38'); assert.strictEqual(pay.mofa.AFIRSTNAME, 'بدر'); assert.strictEqual(pay.mofa.AFAMILY, 'العنين'); assert.strictEqual(pay.mofa.ENTRY_POINT, '2', 'منفذ الدخول ثابت: مطار الملك عبدالعزيز'); assert.deepStrictEqual([pay.mofa.COMING_THROUGH, pay.mofa.car_number, pay.mofa.PASSPORType, pay.mofa.SOCIAL_STATUS, pay.mofa.RELIGION], ['2', '0', '1', '2', '1'], 'القيم الثابتة');
+    assert.strictEqual(pay.mofa.VisaKind, '38'); assert.strictEqual(pay.mofa.AFIRSTNAME, 'بدر'); assert.strictEqual(pay.mofa.AFAMILY, 'ابو العنين', 'اسم العيلة المركّب حتة واحدة'); assert.strictEqual(pay.mofa.ENTRY_POINT, '2', 'منفذ الدخول ثابت: مطار الملك عبدالعزيز'); assert.deepStrictEqual([pay.mofa.COMING_THROUGH, pay.mofa.car_number, pay.mofa.PASSPORType, pay.mofa.SOCIAL_STATUS, pay.mofa.RELIGION], ['2', '0', '1', '2', '1'], 'القيم الثابتة');
     await page.goto(base + '#/people'); await page.waitForSelector('#rows tr.click');
     assert.ok((await page.textContent('#rows')).includes('بدر خليل'));
     assert.ok(await page.isHidden('.bulkbar') || (await page.locator('.bulkbar').count()) === 0, 'شريط التعليم مخفي من غير تحديد');

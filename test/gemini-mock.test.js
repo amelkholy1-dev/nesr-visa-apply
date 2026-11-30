@@ -2,7 +2,7 @@
 /* اختبار مسار Gemini بخدمة وهمية (مش بنكلّم Google): بيتأكد إن الاسم العربي ومكان الميلاد والإصدار والـ MRZ بيرجعوا صح،
    وإن MRZ اللي فيه خرابيش آخر السطر بيعدّي، وإن الخدمة لو فشلت الرد بيبقى خطأ مفهوم. */
 const assert = require('assert'); const http = require('http'); const os = require('os'); const path = require('path'); const fs = require('fs');
-let answer = null;
+let answer = null; let answer2 = null; let calls = 0;
 const keysSeen = [];
 const mock = http.createServer((req, res) => { req.resume(); req.on('end', () => {
   const key = String(req.headers['x-goog-api-key'] || ''); res.setHeader('Content-Type', 'application/json');
@@ -12,7 +12,8 @@ const mock = http.createServer((req, res) => { req.resume(); req.on('end', () =>
   if (key.startsWith('AIzaDAY')) { res.statusCode = 429; return res.end(JSON.stringify({ error: { message: 'Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier', status: 'RESOURCE_EXHAUSTED' } })); }
   if (key.startsWith('AIzaMIN')) { res.statusCode = 429; return res.end(JSON.stringify({ error: { message: 'Quota exceeded, quota id: GenerateRequestsPerMinutePerProjectPerModel-FreeTier', status: 'RESOURCE_EXHAUSTED' } })); }
   if (!answer) { res.statusCode = 500; return res.end('{}'); }
-  res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }] }));
+  calls++; const a = answer2 && calls > 1 ? answer2 : answer;
+  res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(a) }] } }] }));
 }); });
 mock.listen(3198, async () => {
   Object.assign(process.env, { DB_HOST: '127.0.0.1', DB_NAME: process.env.TEST_DB_NAME || 'va1', DB_USER: process.env.TEST_DB_USER || 'u', DB_PASSWORD: process.env.TEST_DB_PASSWORD || 'p', AUTH_SECRET: 'g-secret-g-secret-g-secret', ADMIN_USER: 'admin', ADMIN_PASSWORD: 'Admin#12345', PORT: '3196', GEMINI_API_KEY: 'x', GEMINI_BASE_URL: 'http://127.0.0.1:3198', VISA_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'va-g-')) });
@@ -29,6 +30,16 @@ mock.listen(3198, async () => {
     const s = r.j.mrz.suggest;
     assert.strictEqual(s.nameAr, 'عاطف فتح الله عبد الفتاح الشهاوي'); assert.strictEqual(s.birthPlace, 'القاهرة', 'مكان الميلاد بالعربي'); assert.strictEqual(s.issueDate, '2026-06-24'); assert.strictEqual(s.nationalId, '29001010100011');
     assert.strictEqual(s.nameEnFirst, 'ATEF'); assert.strictEqual(s.nameEnFamily, 'ELSHAHAWY'); assert.strictEqual(s.passportNo, 'A45449365'); assert.deepStrictEqual(r.j.mrz.guess, {});
+    assert.strictEqual(r.j.mrz.retried, false, 'القراءة الأولى سليمة: مفيش قراءة تانية');
+    /* أرقام التحقق ما طابقتش في القراءة الأولى (8 بدل 0 في الميلاد وB بدل 8): بيقرا MRZ تاني وياخد الأدق */
+    calls = 0; answer = { mrz1: 'P<EGYIBRAHIM<<ABDELAZIZ<FAROUK<ABDELAZIZ<<<', mrz2: 'A469302587EGY8504B10M3311259<<<<<<<<<<<<<<00', passportNo: 'A46930258', birthDate: '1985-04-01', nameAr: 'عبد العزيز فاروق عبد العزيز ابراهيم', birthPlaceEn: 'CAIRO', birthPlaceAr: '', issueDate: '2026-11-26', expiryDate: '2033-11-25', nationalId: '' };
+    answer2 = { mrz1: 'P<EGYIBRAHIM<<ABDELAZIZ<FAROUK<ABDELAZIZ<<<<', mrz2: 'A469302587EGY8504010M3311259<<<<<<<<<<<<<<00' };
+    r = await call(); assert.strictEqual(r.status, 200, JSON.stringify(r.j)); assert.strictEqual(calls, 2, 'قراءة تانية'); assert.strictEqual(r.j.mrz.retried, true);
+    assert.strictEqual(r.j.mrz.confidence, 'high'); assert.strictEqual(r.j.mrz.suggest.birthDate, '1985-04-01'); assert.strictEqual(r.j.mrz.suggest.nameEnFirst, 'ABDELAZIZ');
+    assert.ok(!r.j.mrz.warnings.some((w) => /أجزاء/.test(w)), 'الاسم العربي 4 أجزاء زي الإنجليزي: ' + JSON.stringify(r.j.mrz.warnings));
+    /* الرقم المطبوع مختلف عن MRZ: تنبيه */
+    calls = 0; answer2 = null; answer = { ...answer, mrz2: 'A469302587EGY8504010M3311259<<<<<<<<<<<<<<00', passportNo: 'A46930253', nameAr: 'عبد العزيز فاروق ابراهيم' };
+    r = await call(); assert.strictEqual(calls, 1); assert.ok(r.j.mrz.warnings.some((w) => /رقم الجواز المطبوع/.test(w)), JSON.stringify(r.j.mrz.warnings)); assert.ok(r.j.mrz.warnings.some((w) => /أجزاء/.test(w)));
     /* MRZ ضايع: لسه الاسم العربي ومكان الميلاد بيرجعوا */
     answer = { mrz1: '', mrz2: '', nameAr: 'أحمد علي', birthPlaceEn: '', birthPlaceAr: 'الجيزة', issueDate: '', expiryDate: '' };
     r = await call(); assert.strictEqual(r.status, 200); assert.strictEqual(r.j.mrzOk, false); assert.strictEqual(r.j.mrz.suggest.nameAr, 'أحمد علي'); assert.strictEqual(r.j.mrz.suggest.birthPlace, 'الجيزة');

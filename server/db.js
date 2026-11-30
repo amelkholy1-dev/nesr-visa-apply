@@ -141,7 +141,7 @@ async function init() {
   await pool.query('SELECT 1');
   /* تشغيل سريع: لو القاعدة اتظبطت قبل كده بنفس نسخة الجداول، مفيش داعي نراجع كل الجداول تاني مع كل تشغيل
      (الاستضافة بتعيد تشغيل السيرفر كتير، وده اللي كان بيطوّل «السيرفر لسه بيجهّز القاعدة») */
-  try { const r = (await query("SELECT v FROM settings WHERE k = 'schemaVersion'"))[0]; if (r && JSON.parse(r.v) === SCHEMA_VERSION) { ready = true; lastError = ''; return; } } catch (e) { /* أول مرة: الجداول لسه مش موجودة */ }
+  try { const r = (await query("SELECT v FROM settings WHERE k = 'schemaVersion'"))[0]; if (r && JSON.parse(r.v) === SCHEMA_VERSION) { const n = (await query("SELECT COUNT(*) AS n FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('users', 'people', 'profiles')"))[0].n; if (Number(n) === 3) { ready = true; lastError = ''; return; } } } catch (e) { /* أول مرة: الجداول لسه مش موجودة */ }
   for (const t of TABLES) await pool.query(t);
   /* أعمدة اتضافت بعد أول إصدار (الجداول القديمة بتتحدّث لوحدها) */
   const hasCol = (await query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'people' AND column_name = 'stages'"))[0].n;

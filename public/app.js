@@ -76,7 +76,7 @@
     if (!img && d.next) { visaLogAdd(d.message || ''); capWait((d.message || 'مستند التأشيرة ما جابش بيانات') + ' — بنكمّل ببيانات التأشيرة والمهن…', 40000, 'الخطوة 2 (بيانات التأشيرة والمهن) ما ردّتش. افتح تبويب المنصة وشوف إيه اللي ظاهر.'); return; }
     if (!img) {
       visaLogAdd(d.message || 'مفيش صورة كابتشا');
-      capCard(`<b>${e(d.message || 'مقدرتش أجيب صورة الكابتشا من المنصة.')}</b><details class="muted small" style="margin-top:6px"><summary>تفاصيل</summary>${(window.__visaLog || []).map((x) => `<div>${e(x)}</div>`).join('')}</details><div class="row" style="margin-top:8px"><button class="btn" id="capOpen">افتح تبويب المنصة واكتب الكابتشا هناك</button><button class="btn" id="capRetry">جرّب تاني</button></div>`);
+      capCard(`<b>${e(d.message || 'مقدرتش أجيب صورة الكابتشا من المنصة.')}</b><div class="row" style="margin-top:8px"><button class="btn" id="capOpen">افتح تبويب المنصة واكتب الكابتشا هناك</button><button class="btn" id="capRetry">جرّب تاني</button></div>`);
       $('#capOpen').onclick = () => visaCtl('open'); $('#capRetry').onclick = () => { const b = $('#visaLookup') || $('#pvLookup'); if (b) b.click(); };
       return;
     }
@@ -157,7 +157,7 @@
     toast(d.next ? 'اتملّت بيانات مستند التأشيرة. دلوقتي بنجيب بيانات التأشيرة والمهن…' : 'اتملّت بيانات مستند التأشيرة في الملف: راجعها ودوس حفظ', 'ok');
     if (d.next) capWait('الخطوة 2 من 2: بنفتح «التفويض على تأشيرة» ونجيب الجهة والمهن…', 40000, 'الخطوة 2 (بيانات التأشيرة والمهن) ما ردّتش. افتح تبويب المنصة وشوف إيه اللي ظاهر.');
   }
-  async function fillRequest(id, queue, total, quiet) {
+  async function fillRequest(id, queue, total, quiet, multi) {
     try {
       const pl = await api('GET', `/people/${id}/payload`);
       if (!extReady) { ping(); await new Promise((r) => setTimeout(r, 700)); }
@@ -165,30 +165,30 @@
       let photo = '';
       if (pl.hasPhoto) { const blob = await (await fetch(`/api/people/${id}/file/photo`, { credentials: 'same-origin' })).blob(); photo = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); }); }
       if (!quiet && pl.issues.length && !confirm('فيه نواقص:\n- ' + pl.issues.join('\n- ') + '\n\nتفتح الفورم وتملا اللي موجود؟')) return;
-      const ok = await new Promise((res) => { bridge.pending.push(res); window.postMessage({ source: 'nesr-visaapply', type: 'VA_FILL', data: { personId: id, name: pl.name, bg: !quiet && !!(meta.bgTabs || {}).mofa, mofa: pl.mofa, issues: pl.issues, warns: pl.warns, photo, queue: queue || [], queueTotal: total || 0 } }, location.origin); setTimeout(() => res(false), 4000); });
-      if (!ok) toast('الإضافة ما ردّتش. اعمل F5 للصفحة وجرّب تاني (أو Reload للإضافة).', 'err'); else toast(!quiet && (meta.bgTabs || {}).mofa ? 'بيملا فورم المنصة في الخلفية… هقولك لما يخلص' : 'اتفتح فورم المنصة وبيتملي…', 'ok');
+      const ok = await new Promise((res) => { bridge.pending.push(res); window.postMessage({ source: 'nesr-visaapply', type: 'VA_FILL', data: { personId: id, name: pl.name, bg: !quiet && !!(meta.bgTabs || {}).mofa, mofa: pl.mofa, issues: pl.issues, warns: pl.warns, photo, queue: queue || [], queueTotal: total || 0, multi: multi || null } }, location.origin); setTimeout(() => res(false), 4000); });
+      if (!ok) toast('الإضافة ما ردّتش. اعمل F5 للصفحة وجرّب تاني (أو Reload للإضافة).', 'err'); else if (!multi) toast(!quiet && (meta.bgTabs || {}).mofa ? 'بيملا فورم المنصة في الخلفية… هقولك لما يخلص' : 'اتفتح فورم المنصة وبيتملي…', 'ok');
     } catch (er) { fail(er); }
   }
 
-  async function wafidRequest(id, queue, total, quiet) {
+  async function wafidRequest(id, queue, total, quiet, multi) {
     try {
       const pl = await api('GET', `/people/${id}/wafid`);
       if (!extReady) { ping(); await new Promise((r) => setTimeout(r, 700)); }
       if (!extReady) return toast('إضافة Chrome مش متركّبة. من «الإضافة» نزّلها وركّبها الأول.', 'err');
       if (!quiet && pl.issues.length && !confirm('فيه نواقص للفحص الطبي:\n- ' + pl.issues.join('\n- ') + '\n\nتفتح وافد وتملا اللي موجود؟')) return;
-      const ok = await new Promise((res) => { bridge.pending.push(res); window.postMessage({ source: 'nesr-visaapply', type: 'VA_WAFID', data: { personId: id, name: pl.name, bg: !quiet && !!(meta.bgTabs || {}).wafid, wafid: pl.wafid, issues: pl.issues, warns: pl.warns, queue: queue || [], queueTotal: total || 0 } }, location.origin); setTimeout(() => res(false), 4000); });
-      if (!ok) toast('الإضافة ما ردّتش. اعمل F5 للصفحة (ولازم الإضافة تبقى 1.4.0 أو أحدث).', 'err'); else toast(!quiet && (meta.bgTabs || {}).wafid ? 'بيملا فورم وافد في الخلفية… هقولك لما يخلص' : 'اتفتح موقع وافد وبيتملي…', 'ok');
+      const ok = await new Promise((res) => { bridge.pending.push(res); window.postMessage({ source: 'nesr-visaapply', type: 'VA_WAFID', data: { personId: id, name: pl.name, bg: !quiet && !!(meta.bgTabs || {}).wafid, wafid: pl.wafid, issues: pl.issues, warns: pl.warns, queue: queue || [], queueTotal: total || 0, multi: multi || null } }, location.origin); setTimeout(() => res(false), 4000); });
+      if (!ok) toast('الإضافة ما ردّتش. اعمل F5 للصفحة (ولازم الإضافة تبقى 1.4.0 أو أحدث).', 'err'); else if (!multi) toast(!quiet && (meta.bgTabs || {}).wafid ? 'بيملا فورم وافد في الخلفية… هقولك لما يخلص' : 'اتفتح موقع وافد وبيتملي…', 'ok');
     } catch (er) { fail(er); }
   }
 
-  async function labRequest(id, queue, total, quiet) {
+  async function labRequest(id, queue, total, quiet, multi) {
     try {
       const pl = await api('GET', `/people/${id}/lab`);
       if (!extReady) { ping(); await new Promise((r) => setTimeout(r, 700)); }
       if (!extReady) return toast('إضافة Chrome مش متركّبة. من «الإضافة» نزّلها وركّبها الأول.', 'err');
       if (!quiet && pl.issues.length && !confirm('فيه نواقص لحجز المعمل:\n- ' + pl.issues.join('\n- ') + '\n\nتفتح موقع المعمل وتملا اللي موجود؟')) return;
-      const ok = await new Promise((res) => { bridge.pending.push(res); window.postMessage({ source: 'nesr-visaapply', type: 'VA_LAB', data: { personId: id, name: pl.name, bg: !quiet && !!(meta.bgTabs || {}).lab, lab: pl.lab, issues: pl.issues, warns: pl.warns, queue: queue || [], queueTotal: total || 0 } }, location.origin); setTimeout(() => res(false), 4000); });
-      if (!ok) toast('الإضافة ما ردّتش. اعمل F5 للصفحة (ولازم الإضافة تبقى 1.6.0 أو أحدث).', 'err'); else toast(!quiet && (meta.bgTabs || {}).lab ? 'بيملا فورم المعمل في الخلفية… هقولك لما يخلص' : 'اتفتح موقع المعمل وبيتملي…', 'ok');
+      const ok = await new Promise((res) => { bridge.pending.push(res); window.postMessage({ source: 'nesr-visaapply', type: 'VA_LAB', data: { personId: id, name: pl.name, bg: !quiet && !!(meta.bgTabs || {}).lab, lab: pl.lab, issues: pl.issues, warns: pl.warns, queue: queue || [], queueTotal: total || 0, multi: multi || null } }, location.origin); setTimeout(() => res(false), 4000); });
+      if (!ok) toast('الإضافة ما ردّتش. اعمل F5 للصفحة (ولازم الإضافة تبقى 1.6.0 أو أحدث).', 'err'); else if (!multi) toast(!quiet && (meta.bgTabs || {}).lab ? 'بيملا فورم المعمل في الخلفية… هقولك لما يخلص' : 'اتفتح موقع المعمل وبيتملي…', 'ok');
     } catch (er) { fail(er); }
   }
 
@@ -271,7 +271,9 @@
   }
   /* .nocollect = جزء جوه الصفحة ليه خاناته (زي فورم الدفعة الجديدة جوه صفحة الشخص) فمبيتجمعش مع بيانات الصفحة */
   const collect = (root) => { const o = {}; root.querySelectorAll('[data-k]').forEach((el) => { const nc = el.closest('.nocollect'); if (nc && nc !== root && root.contains(nc)) return; if (typeof el.value === 'string') o[el.dataset.k] = el.value.trim(); }); return o; };
-  const splitArabic = (full) => { const w = String(full || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean); if (!w.length) return {}; if (w.length === 1) return { first: w[0] }; if (w.length === 2) return { first: w[0], family: w[1] }; if (w.length === 3) return { first: w[0], father: w[1], family: w[2] }; return { first: w[0], father: w[1], grand: w.slice(2, -1).join(' '), family: w[w.length - 1] }; };
+  /* نفس تقسيم السيرفر (names.js): الأسماء المركّبة («عبد العزيز»، «نور الدين»…) بتفضل حتة واحدة */
+  const AR_PRE = ['عبد', 'ابو', 'أبو', 'ابن', 'بن', 'ام', 'أم', 'آل'], AR_SUF = ['الله', 'الدين', 'الرحمن', 'الرحيم', 'الحق', 'النبي', 'الاسلام', 'الإسلام', 'العابدين', 'الرب', 'المسيح'];
+  const splitArabic = (full) => { const w0 = String(full || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean); const w = []; for (let i = 0; i < w0.length; i++) { let t = w0[i]; if (AR_PRE.includes(t) && i + 1 < w0.length) { t += ' ' + w0[++i]; } else if (AR_SUF.includes(t) && w.length && !w[w.length - 1].includes(' ')) { w[w.length - 1] += ' ' + t; continue; } w.push(t); } if (!w.length) return {}; if (w.length === 1) return { first: w[0] }; if (w.length === 2) return { first: w[0], family: w[1] }; if (w.length === 3) return { first: w[0], father: w[1], family: w[2] }; return { first: w[0], father: w[1], grand: w.slice(2, -1).join(' '), family: w[w.length - 1] }; };
   const fmtDate = (d) => { try { return d ? new Date(d).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' }) : ''; } catch (x) { return ''; } };
 
   /* الصورة الشخصية: لو «معالجة الصورة» شغّالة (من الإعدادات) بتتحط على خلفية بيضاء وبيتشال التشويش، وبعدها بتتصغّر تحت 1 ميجا */
@@ -494,7 +496,12 @@
     };
     const wire = () => {
       const stSel = $('#stSel'); if (stSel) stSel.onchange = async () => { try { await api('POST', `/people/${id}/result`, { status: stSel.value }); person.status = stSel.value; toast('اتغيّرت الحالة', 'ok'); } catch (er) { fail(er); } };
-      $('#prof').onchange = () => { data = { ...data, ...collect(view) }; profileId = $('#prof').value; draw(); };
+      $('#prof').onchange = () => {
+        data = { ...data, ...collect(view) }; profileId = $('#prof').value;
+        /* الدفعة الجديدة فيها بيانات تأشيرة: هي اللي بتمشي (بنفضّي نسخة الشخص من الخانات دي) */
+        const pd = profileData(); let n = 0; (meta.visaKeys || []).forEach((k) => { if (pd[k] != null && String(pd[k]).trim() !== '' && data[k]) { delete data[k]; n++; } });
+        draw(); if (n) toast('بيانات التأشيرة اتاخدت من الدفعة' + (pd.visaNumber ? ' (تأشيرة ' + pd.visaNumber + ')' : '') + ' — دوس حفظ', 'ok');
+      };
       const pl = $('#pvLookup'); if (pl) pl.onclick = () => {
         const cur = { ...profileData() }; for (const [k, v] of Object.entries(collect($('#personForm')))) if (v) cur[k] = v;
         if (!cur.visaNumber || !cur.unifiedNumber) return toast('اكتب رقم التأشيرة والرقم الموحد الأول', 'err');
@@ -504,9 +511,9 @@
       };
       $('#save').onclick = () => save().then(() => { if (!isNew) pagePerson(id); }).catch((er) => { if (er.data && er.data.duplicateId && confirm(er.message + '\nتفتحه؟')) location.hash = '#/people/' + er.data.duplicateId; else fail(er); });
       const applyMrz = (r, how) => {
-        const cur = collect(view); const gs = {}; Object.entries(r.guess || {}).forEach(([k, v]) => { if (v && !cur[k]) gs[k] = v; }); data = { ...cur, ...gs, ...Object.fromEntries(Object.entries(r.suggest).filter(([, v]) => v)) }; const keep = r.lines.join('\n'); draw();
+        const cur = collect(view); if (r.suggest && r.suggest.nameAr) ['nameArFirst', 'nameArFather', 'nameArGrand', 'nameArFamily'].forEach((k) => { delete cur[k]; }); const gs = {}; Object.entries(r.guess || {}).forEach(([k, v]) => { if (v && !cur[k]) gs[k] = v; }); data = { ...cur, ...gs, ...Object.fromEntries(Object.entries(r.suggest).filter(([, v]) => v)) }; const keep = r.lines.join('\n'); draw();
         $('#mrz').value = keep;
-        $('#mrzMsg').innerHTML = `<span class="pill ${r.confidence === 'high' ? 'ok' : r.confidence === 'medium' ? 'warn' : 'bad'}">${how || ''}دقة ${r.confidence === 'high' ? 'عالية (الأرقام سليمة)' : r.confidence === 'medium' ? 'متوسطة: راجع' : 'ضعيفة: راجع كل حاجة'}</span> ${r.warnings.map(e).join(' · ')}${gs.issueDate ? ' · <b>تاريخ الإصدار تقدير</b> (الانتهاء − 7 سنين): راجعه من الصورة' : ''} · <span class="muted">الاسم العربي ومكان الميلاد مش في MRZ، اكتبهم من الصورة</span>`;
+        $('#mrzMsg').innerHTML = `<span class="pill ${r.confidence === 'high' ? 'ok' : r.confidence === 'medium' ? 'warn' : 'bad'}">${how || ''}دقة ${r.confidence === 'high' ? 'عالية (الأرقام سليمة)' : r.confidence === 'medium' ? 'متوسطة: راجع' : 'ضعيفة: راجع كل حاجة'}</span> ${r.warnings.map(e).join(' · ')}${gs.issueDate ? ' · <b>تاريخ الإصدار تقدير</b> (الانتهاء − 7 سنين): راجعه من الصورة' : ''}${r.retried ? ' · اتقرا MRZ مرتين وأخدنا الأدق' : ''} · <span class="muted">${r.suggest && r.suggest.nameAr ? 'الاسم العربي ومكان الميلاد اتقروا من الصفحة (مش من MRZ): راجعهم' : 'الاسم العربي ومكان الميلاد مش في MRZ، اكتبهم من الصورة'}</span>`;
         const re = $('#mrzMsg'); if (re) re.scrollIntoView({ block: 'nearest' });
       };
       const passportBlob = async () => {

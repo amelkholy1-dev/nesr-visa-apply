@@ -24,9 +24,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const ctx = { ...msg.payload, originTabId: sender.tab && sender.tab.id, at: Date.now(), stage: 'opening' };
       let tab = null;
       const o = await store.get('formTab');
-      if (o.formTab) { try { const t = await chrome.tabs.get(o.formTab); if (t && /^https:\/\/visa\.mofa\.gov\.sa\//.test(t.url || '')) tab = t; } catch (e) { /* اتقفل */ } }
+      if (o.formTab && !ctx.multi) { try { const t = await chrome.tabs.get(o.formTab); if (t && /^https:\/\/visa\.mofa\.gov\.sa\//.test(t.url || '')) tab = t; } catch (e) { /* اتقفل */ } }
       /* bg = «املاه في الخلفية» (من الإعدادات): التبويب مش بيظهر، والنظام بيقولك لما يخلص */
       if (tab) { await store.set({ ['ctx_' + tab.id]: ctx }); await chrome.tabs.update(tab.id, { url: FORM_URL, active: !ctx.bg }); }
+      else if (ctx.multi) { tab = await chrome.tabs.create({ url: FORM_URL, active: !ctx.bg && ctx.multi.i === 0 }); await store.set({ ['ctx_' + tab.id]: ctx }); } /* «كلهم مع بعض»: كل شخص في تبويب جديد */
       else { tab = await chrome.tabs.create({ url: FORM_URL, active: !ctx.bg }); await store.set({ ['ctx_' + tab.id]: ctx, formTab: tab.id }); }
       reply({ ok: true });
     } else if (msg.kind === 'get-ctx') {
@@ -44,7 +45,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     } else if (msg.kind === 'open-wafid') {
       /* حجز الفحص الطبي في وافد: تبويب جديد بنفس أسلوب فورم المنصة */
       const ctx = { ...msg.payload, originTabId: sender.tab && sender.tab.id, at: Date.now() };
-      const tab = await chrome.tabs.create({ url: WAFID_URL, active: !ctx.bg });
+      const tab = await chrome.tabs.create({ url: WAFID_URL, active: !ctx.bg && !(ctx.multi && ctx.multi.i > 0) });
       await store.set({ ['wctx_' + tab.id]: ctx });
       reply({ ok: true });
     } else if (msg.kind === 'get-wafid-ctx') {
@@ -249,7 +250,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     } else if (msg.kind === 'open-lab') {
       /* حجز المعمل (معامل الصحة العامة): تبويب جديد بنفس أسلوب وافد */
       const ctx = { ...msg.payload, originTabId: sender.tab && sender.tab.id, at: Date.now() };
-      const tab = await chrome.tabs.create({ url: LAB_URL, active: !ctx.bg });
+      const tab = await chrome.tabs.create({ url: LAB_URL, active: !ctx.bg && !(ctx.multi && ctx.multi.i > 0) });
       await store.set({ ['lctx_' + tab.id]: ctx });
       reply({ ok: true });
     } else if (msg.kind === 'get-lab-ctx') {

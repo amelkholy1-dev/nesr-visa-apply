@@ -1,6 +1,8 @@
 'use strict';
 /* بيشتغل جوه نظام طلبات التأشيرات: بيسمع زرار «املى الطلب» ويبعت البيانات للوسيط، وبيرجّع نتيجة الملء/رقم الطلب للصفحة. */
 (function () {
+  /* «كلهم مع بعض»: كل شخص في تبويب لوحده، {i: ترتيبه، n: العدد} */
+  const multiOf = (d) => (d && d.multi && Number.isInteger(d.multi.i) && Number.isInteger(d.multi.n) && d.multi.n > 1 && d.multi.n <= 30 ? { i: d.multi.i, n: d.multi.n } : null);
   const VERSION = chrome.runtime.getManifest().version;
   const post = (type, data) => window.postMessage({ source: 'nesr-visaapply-ext', type, data, version: VERSION }, window.location.origin);
 
@@ -11,7 +13,7 @@
     if (m.type === 'VA_PING') { post('VA_READY'); return; }
     if (m.type === 'VA_WAFID' && m.data && m.data.wafid) {
       try {
-        chrome.runtime.sendMessage({ kind: 'open-wafid', payload: { personId: String(m.data.personId || ''), name: String(m.data.name || '').slice(0, 120), bg: m.data.bg === true, wafid: m.data.wafid, issues: m.data.issues || [], warns: m.data.warns || [], queue: Array.isArray(m.data.queue) ? m.data.queue.slice(0, 200).map((x) => ({ id: String(x.id), name: String(x.name || '').slice(0, 80) })) : [], queueTotal: Number(m.data.queueTotal) || 0 } }, (r) => {
+        chrome.runtime.sendMessage({ kind: 'open-wafid', payload: { personId: String(m.data.personId || ''), name: String(m.data.name || '').slice(0, 120), bg: m.data.bg === true, wafid: m.data.wafid, issues: m.data.issues || [], warns: m.data.warns || [], queue: Array.isArray(m.data.queue) ? m.data.queue.slice(0, 200).map((x) => ({ id: String(x.id), name: String(x.name || '').slice(0, 80) })) : [], queueTotal: Number(m.data.queueTotal) || 0, multi: multiOf(m.data) } }, (r) => {
           if (chrome.runtime.lastError || !r || !r.ok) post('VA_ERROR', { message: 'الإضافة اتحدّثت أو اتقفلت. اعمل تحديث للصفحة (F5) وجرّب تاني.' }); else post('VA_ACK', {});
         });
       } catch (err) { post('VA_ERROR', { message: 'الإضافة اتحدّثت. اعمل تحديث للصفحة (F5) وجرّب تاني.' }); }
@@ -19,7 +21,7 @@
     }
     if (m.type === 'VA_LAB' && m.data && m.data.lab) {
       try {
-        chrome.runtime.sendMessage({ kind: 'open-lab', payload: { personId: String(m.data.personId || ''), name: String(m.data.name || '').slice(0, 120), bg: m.data.bg === true, lab: m.data.lab, issues: m.data.issues || [], warns: m.data.warns || [], queue: Array.isArray(m.data.queue) ? m.data.queue.slice(0, 200).map((x) => ({ id: String(x.id), name: String(x.name || '').slice(0, 80) })) : [], queueTotal: Number(m.data.queueTotal) || 0 } }, (r) => {
+        chrome.runtime.sendMessage({ kind: 'open-lab', payload: { personId: String(m.data.personId || ''), name: String(m.data.name || '').slice(0, 120), bg: m.data.bg === true, lab: m.data.lab, issues: m.data.issues || [], warns: m.data.warns || [], queue: Array.isArray(m.data.queue) ? m.data.queue.slice(0, 200).map((x) => ({ id: String(x.id), name: String(x.name || '').slice(0, 80) })) : [], queueTotal: Number(m.data.queueTotal) || 0, multi: multiOf(m.data) } }, (r) => {
           if (chrome.runtime.lastError || !r || !r.ok) post('VA_ERROR', { message: 'الإضافة اتحدّثت أو اتقفلت. اعمل تحديث للصفحة (F5) وجرّب تاني.' }); else post('VA_ACK', {});
         });
       } catch (err) { post('VA_ERROR', { message: 'الإضافة اتحدّثت. اعمل تحديث للصفحة (F5) وجرّب تاني.' }); }
@@ -68,7 +70,7 @@
     }
     if (m.type === 'VA_FILL' && m.data && m.data.mofa) {
       try {
-        chrome.runtime.sendMessage({ kind: 'open-fill', payload: { personId: String(m.data.personId || ''), name: String(m.data.name || '').slice(0, 120), bg: m.data.bg === true, mofa: m.data.mofa, issues: m.data.issues || [], warns: m.data.warns || [], photo: typeof m.data.photo === 'string' && m.data.photo.startsWith('data:image/') ? m.data.photo : '', queue: Array.isArray(m.data.queue) ? m.data.queue.slice(0, 200).map((x) => ({ id: String(x.id), name: String(x.name || '').slice(0, 80) })) : [], queueTotal: Number(m.data.queueTotal) || 0 } }, (r) => {
+        chrome.runtime.sendMessage({ kind: 'open-fill', payload: { personId: String(m.data.personId || ''), name: String(m.data.name || '').slice(0, 120), bg: m.data.bg === true, mofa: m.data.mofa, issues: m.data.issues || [], warns: m.data.warns || [], photo: typeof m.data.photo === 'string' && m.data.photo.startsWith('data:image/') ? m.data.photo : '', queue: Array.isArray(m.data.queue) ? m.data.queue.slice(0, 200).map((x) => ({ id: String(x.id), name: String(x.name || '').slice(0, 80) })) : [], queueTotal: Number(m.data.queueTotal) || 0, multi: multiOf(m.data) } }, (r) => {
           if (chrome.runtime.lastError || !r || !r.ok) post('VA_ERROR', { message: 'الإضافة اتحدّثت أو اتقفلت. اعمل تحديث للصفحة (F5) وجرّب تاني.' });
           else post('VA_ACK', {});
         });

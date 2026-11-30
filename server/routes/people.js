@@ -80,9 +80,13 @@ router.get('/:id(\\d+)', async (req, res) => {
 async function save(req, res, id) {
   try {
     const b = req.body || {};
-    const data = F.sanitizePerson(b.data);
+    let data = F.sanitizePerson(b.data);
     const profileId = b.profileId ? parseInt(b.profileId, 10) : null;
-    if (profileId && !(await loadProfile(profileId))) return res.status(400).json({ error: 'ملف الضبط مش موجود' });
+    const prof = profileId ? await loadProfile(profileId) : null;
+    if (profileId && !prof) return res.status(400).json({ error: 'ملف الضبط مش موجود' });
+    /* الشخص اتحط على دفعة جديدة: بيانات تأشيرة الدفعة هي اللي بتمشي */
+    const oldPid = id ? ((await db.query('SELECT profile_id FROM people WHERE id = ?', [id]))[0] || {}).profile_id : null;
+    if (prof && String(oldPid || '') !== String(profileId)) data = F.adoptBatch(data, prof.data).data;
     const nameAr = String(data.nameAr || '').slice(0, 255), passportNo = String(data.passportNo || '').toUpperCase().replace(/\s+/g, '').slice(0, 30);
     data.passportNo = passportNo || data.passportNo;
     if (id) {
@@ -343,6 +347,12 @@ router.post('/bulk/profile', P.need('people.edit'), async (req, res) => {
     const ids = idsOf(req); const pid = parseInt((req.body || {}).profileId, 10) || null; if (!ids.length) return res.status(400).json({ error: 'اختار أشخاص الأول' });
     if (pid && !(await loadProfile(pid))) return res.status(400).json({ error: 'ملف الضبط مش موجود' });
     await db.query(`UPDATE people SET profile_id = ? WHERE id IN (${ids.map(() => '?').join(',')})`, [pid, ...ids]);
+    if (pid) { /* بيانات تأشيرة الدفعة الجديدة هي اللي بتمشي على الأشخاص دول */
+      const prof = await loadProfile(pid);
+      for (const r of await db.query(`SELECT id, data FROM people WHERE id IN (${ids.map(() => '?').join(',')})`, ids)) {
+        const a = F.adoptBatch(json(r.data), prof && prof.data); if (a.dropped.length) await db.query('UPDATE people SET data = ? WHERE id = ?', [JSON.stringify(a.data), r.id]);
+      }
+    }
     audit.log(req, 'update', null, ids.length + ' شخص', 'نقل لملف ضبط جماعي');
     res.json({ ok: true, updated: ids.length });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -402,22 +412,39 @@ router.post('/mrz', (req, res) => {
   if (!m) return res.status(422).json({ error: 'مش لاقي سطري MRZ في النص. الصق السطرين (44 حرف كل واحد) زي ما هم.' });
   res.json(fromMrz(m));
 });
+const RANK = { high: 3, medium: 2, low: 1 };
 router.post('/ocr', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'مفيش صورة' });
     const r = await ocr.readPassport(req.file.buffer, req.file.mimetype);
-    const m = mrz.parseMrzText([r.mrz1, r.mrz2].filter(Boolean).join('\n'));
+    let m = mrz.parseMrzText([r.mrz1, r.mrz2].filter(Boolean).join('\n'));
+    let retried = false;
+    /* أرقام التحقق ما طابقتش (أو السطرين مقريوش صح): قراءة تانية لـ MRZ بس، وناخد الأدق */
+    if ((r.mrz1 || r.mrz2) && (!m || m.confidence !== 'high')) {
+      try {
+        const r2 = await ocr.readMrz(req.file.buffer, req.file.mimetype); retried = true;
+        const m2 = mrz.parseMrzText([r2.mrz1, r2.mrz2].filter(Boolean).join('\n'));
+        if (m2 && (!m || RANK[m2.confidence] > RANK[m.confidence])) { m = m2; r.mrz1 = r2.mrz1; r.mrz2 = r2.mrz2; }
+      } catch (e) { /* القراءة الأولى تكفي */ }
+    }
     const extra = {};
-    if (r.nameAr) extra.nameAr = r.nameAr;
+    if (r.nameAr) extra.nameAr = names.norm(r.nameAr);
     if (r.birthPlaceEn || r.birthPlaceAr) extra.birthPlace = String(r.birthPlaceAr || F.placeAr(r.birthPlaceEn)).slice(0, 20); /* بالعربي زي ما المنصة عايزة */
     if (r.issueDate) extra.issueDate = r.issueDate;
     if (r.nationalId) extra.nationalId = r.nationalId;
     const warn = [];
     if (m && r.expiryDate && m.expiryDate && r.expiryDate !== m.expiryDate) warn.push('تاريخ الانتهاء المطبوع مختلف عن اللي في MRZ: راجعه');
+    if (m && r.birthDate && m.birthDate && r.birthDate !== m.birthDate) warn.push('تاريخ الميلاد المطبوع مختلف عن اللي في MRZ: راجعه');
+    if (m && r.passportNo && m.passportNumber && r.passportNo !== m.passportNumber) warn.push('رقم الجواز المطبوع (' + r.passportNo + ') مختلف عن اللي في MRZ (' + m.passportNumber + '): راجعه');
+    if (m && m.lines[0] && m.lines[0].length >= 44 && m.lines[0][43] !== '<') warn.push('الاسم الإنجليزي طويل واتقصّ في MRZ: كمّله من الصفحة' + (r.nameEn ? ' (' + r.nameEn + ')' : ''));
+    if (m && r.nameAr && m.given.length) {
+      const ar = names.groupArabic(r.nameAr).length, en = m.given.length + (m.surname ? 1 : 0);
+      if (ar !== en) warn.push('الاسم العربي ' + ar + ' أجزاء والإنجليزي ' + en + ': راجع تقسيم الاسم العربي (الأول/الأب/الجد/العائلة)');
+    }
     let out = fromMrz(m, extra);
     if (out && r.issueDate) out.guess = {};
     if (!out) out = { confidence: 'low', checks: {}, corrected: false, lines: ['', ''], suggest: extra, guess: {}, warnings: [] };
-    out.warnings = (out.warnings || []).concat(warn);
+    out.warnings = (out.warnings || []).concat(warn); out.retried = retried;
     res.json({ mrz: out, mrzOk: !!m, printed: r });
   } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });

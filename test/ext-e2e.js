@@ -335,6 +335,15 @@ const MOFA = {
   await app.waitForFunction((n) => window.nexts.length > n, nBefore2, { timeout: 10000 });
   const nx3 = await app.evaluate(() => window.nexts[window.nexts.length - 1]);
   assert.deepStrictEqual([nx3.personId, nx3.target, nx3.queue.length, nx3.total], ['32', 'lab', 0, 2]);
+  /* «كلهم مع بعض»: كل شخص في تبويب لوحده وكلهم بيتملوا في نفس الوقت */
+  { const pages = []; const onPage = (p) => pages.push(p); ctx.on('page', onPage);
+    for (let i = 0; i < 3; i++) await app.evaluate((d) => window.postMessage({ source: 'nesr-visaapply', type: 'VA_LAB', data: d }, location.origin), { personId: String(40 + i), name: 'مع بعض ' + i, lab: { ...LAB, passport: 'A0000000' + i }, issues: [], warns: [], queue: [], queueTotal: 0, multi: { i, n: 3 } });
+    const t0 = Date.now(); while (pages.length < 3 && Date.now() - t0 < 20000) await app.waitForTimeout(200);
+    ctx.off('page', onPage); assert.strictEqual(pages.length, 3, '3 تبويبات اتفتحت');
+    for (const p of pages) await p.waitForFunction(() => /اتملى \d+ خانة/.test((document.getElementById('nesr-lab-bar') || {}).innerText || ''), null, { timeout: 90000 });
+    const passes = (await Promise.all(pages.map((p) => p.evaluate(() => document.getElementById('P2_PASSPORT_NUMBER').value)))).sort();
+    assert.deepStrictEqual(passes, ['A00000000', 'A00000001', 'A00000002'], 'كل تبويب اتملى بشخصه: ' + passes);
+    for (const p of pages) await p.close(); console.log('multi tabs OK'); }
   global.__inquiry = true;
   /* سيناريو 10: زرار واحد «جلب بيانات التأشيرة من المنصة»: الأول مستند التأشيرة (كابتشا غلط ثم صح) وبعده «التفويض على تأشيرة» في نفس التبويب (كابتشا غلط ثم صح)، والتبويب بيتقفل */
   const openVi = async (data) => { const [p] = await Promise.all([ctx.waitForEvent('page'), app.evaluate((d) => window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO', data: d }, location.origin), data)]); await p.waitForTimeout(1500); await p.reload().catch(async () => { await p.waitForTimeout(2000); await p.reload(); }); return p; };

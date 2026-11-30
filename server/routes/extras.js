@@ -66,7 +66,7 @@ router.get('/export/tasaheel.xls', P.need('export'), async (req, res) => {
       const d = json(r.data); const rs = F.resolve(d, profs.get(r.profile_id), {}); const m = rs.mofa; passports.push(m.PASSPORTnumber || '');
       return [i + 1, m.EFIRSTNAME || '', [m.EFATHER, m.EGRAND].filter(Boolean).join(' '), m.EFAMILY || '', m.PASSPORTnumber || '', { date: toIso(m.BIRTH_DATE) }, COUNTRY_EN[m.NATIONALITY] || m.NATIONALITY || '',
         { date: toIso(m.PASSPORT_ISSUE_DATE) }, m.Sex === '1' ? 'Male' : m.Sex === '2' ? 'Female' : '', rs.values.issuePlace || COUNTRY_EN[m.PASSPORT_ISSUE_PLACE] || m.PASSPORT_ISSUE_PLACE || 'Egypt', { date: toIso(m.PASSPORT_EXPIRY_DATe) },
-        String(d.phone || '').replace(/\D/g, ''), m.Personal_Email || ''];
+        String(rs.values.phone || '').replace(/\D/g, ''), m.Personal_Email || ''];
     });
     const buf = await xls.build([
       { name: 'Bio_Applicant_Details', headers: TASAHEEL_HEAD, rows: data, widths: [5.13, 15.28, 14.56, 12.28, 16.28, 11.7, 10.41, 12.56, 15.7, 13.56, 11.42, 19.14, 24] },

@@ -88,7 +88,7 @@ const PERSON_GROUPS = [
     { k: 'birthPlace', label: 'مكان الميلاد', type: 'text', max: 20, req: true },
     { k: 'nationalId', label: 'الرقم القومي', type: 'text', max: 20, ltr: true },
     { k: 'issuePlace', label: 'مكان إصدار الجواز (للفحص الطبي)', type: 'text', max: 50 },
-    { k: 'phone', label: 'رقم الموبايل (للفحص الطبي وتساهيل)', type: 'text', max: 20, ltr: true },
+    { k: 'phone', label: 'رقم الموبايل (للفحص الطبي وتساهيل)', type: 'text', max: 20, ltr: true, auto: 'لو فاضي: 01070915081' },
     { k: 'sex', label: 'الجنس', type: 'select', opt: 'sex', req: true }
   ] },
   { id: 'names', title: 'الأسماء (كل خانة 15 حرف بالكتير)', fields: [
@@ -101,6 +101,13 @@ const PERSON_GROUPS = [
 ];
 
 const PROFILE_KEYS = GROUPS.flatMap(g => g.fields.map(f => f.k));
+/* بيانات التأشيرة اللي ممكن تبقى على الشخص أو على الدفعة. لما الشخص يتحط على دفعة: قيم الدفعة هي اللي بتمشي (بنشيل نسخة الشخص من أي خانة الدفعة فيها قيمة) */
+const VISA_KEYS = GROUPS.filter(g => ['lookup', 'letters', 'visa', 'sponsor'].includes(g.id)).flatMap(g => g.fields.filter(f => f.scope === 'both' && !f.fixed).map(f => f.k));
+function adoptBatch(personData, profileData) {
+  const d = { ...(personData || {}) }; const p = profileData || {}; const dropped = [];
+  for (const k of VISA_KEYS) if (p[k] != null && String(p[k]).trim() !== '' && k in d) { delete d[k]; dropped.push(k); }
+  return { data: d, dropped };
+}
 const PERSON_KEYS = [...PERSON_GROUPS.flatMap(g => g.fields.map(f => f.k)), ...GROUPS.flatMap(g => g.fields.filter(f => f.scope === 'both').map(f => f.k)), 'notes'];
 
 /* كل خانة بتتستخدم في إيه: mofa منصة التأشيرات · wafid الفحص الطبي · lab المعمل · letter خطابات الترشيح · tash ملف تساهيل */
@@ -123,7 +130,7 @@ const TAB_OF = (() => {
   const o = {}; for (const g of [...GROUPS, ...PERSON_GROUPS]) for (const f of g.fields) o[f.k] = byGroup[g.id] || 'personal';
   o.jobClass = 'visa'; o.jobText = 'visa'; return o;
 })();
-const meta = () => ({ tabs: TABS, tabOf: TAB_OF, uses: USES, groups: GROUPS, personGroups: PERSON_GROUPS, options: OPT, maxName: names.MAX, fixed: FIXED });
+const meta = () => ({ visaKeys: VISA_KEYS, tabs: TABS, tabOf: TAB_OF, uses: USES, groups: GROUPS, personGroups: PERSON_GROUPS, options: OPT, maxName: names.MAX, fixed: FIXED });
 
 const pick = (src, keys) => { const o = {}; for (const k of keys) if (src && src[k] !== undefined && src[k] !== null) o[k] = typeof src[k] === 'string' ? src[k].trim() : src[k]; return o; };
 const sanitizeProfile = (d) => pick(d, PROFILE_KEYS);
@@ -133,6 +140,7 @@ const sanitizePerson = (d) => pick(d, PERSON_KEYS);
 const mofaDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? String(iso).replace(/-/g, '/') : '');
 const text = (list, v) => { const o = (list || []).find(x => String(x.v) === String(v)); return o ? o.t : ''; };
 
+const DEFAULT_PHONE = '01070915081'; /* موبايل المكتب: لو الشخص مالوش رقم */
 const DEFAULT_EMAIL = 'nisrelkhaleeg2@gmail.com'; /* إيميل المكتب: بيتكتب في المنصة ووافد والمعمل لو الشخص مالوش إيميل */
 const MED_VISA_OF = { 1: 'wv', 38: 'wv', 13: 'hu' };
 /* قيم ثابتة لكل الأشخاص (الشخص بس يقدر يغيّرها): دولة الإصدار مصر، الديانة الإسلام، متزوج، جواز عادي، جوا، مطار الملك عبدالعزيز، رقم الرحلة 0 */
@@ -164,6 +172,7 @@ function resolve(person, profile, files = {}) {
   for (const [k, val] of Object.entries(FIXED)) { const own = p[k]; v[k] = own !== undefined && own !== null && String(own).trim() !== '' ? String(own).trim() : val; }
   if (!v.religion) v.religion = '1';
   if (!v.email) v.email = DEFAULT_EMAIL;
+  if (!v.phone) v.phone = DEFAULT_PHONE;
   if (!v.medCity) v.medCity = 'القاهرة';
   { const mv = MED_VISA_OF[String(v.visaKind)]; if (mv) v.medVisa = mv; }
   /* الغرض: لو الشخص ما كتبش غرض بإيده، بيتكتب «نوع التأشيرة لدى الجهة الطالبة» زي ما المنصة بتطبعه */
@@ -231,4 +240,4 @@ function expiryInfo(expiryDate, entryDate, now = new Date()) {
   return { days: Math.round((exp - today) / 86400000), short: exp < limit, expired: exp < today };
 }
 
-module.exports = { placeAr, FIXED, setAutoEntryDays, getAutoEntryDays, autoEntryDate, expiryInfo, meta, resolve, sanitizeProfile, sanitizePerson, PROFILE_KEYS, PERSON_KEYS, OPT, mofaDate };
+module.exports = { VISA_KEYS, adoptBatch, placeAr, FIXED, setAutoEntryDays, getAutoEntryDays, autoEntryDate, expiryInfo, meta, resolve, sanitizeProfile, sanitizePerson, PROFILE_KEYS, PERSON_KEYS, OPT, mofaDate };

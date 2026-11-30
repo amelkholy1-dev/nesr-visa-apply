@@ -13,7 +13,7 @@
   const verLess = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
   const logAdd = (t) => { if (!S) return; S.log.push(new Date().toLocaleTimeString('ar-EG', { hour12: false }) + ' — ' + t); if (S.log.length > 40) S.log.shift(); const d = S.root && S.root.querySelector('#apLog'); if (d) d.innerHTML = logHtml(); };
   const logHtml = () => (S && S.log.length ? S.log.map((x) => `<div>${NA.e(x)}</div>`).join('') : '<div>لسه مفيش رسايل من الإضافة.</div>');
-  const logBox = () => `<details class="small muted" style="margin-top:10px"><summary>تفاصيل (اللي الإضافة عملته)</summary><div id="apLog" style="margin-top:4px">${logHtml()}</div></details>`;
+  const logBox = () => ''; /* السجل الداخلي مبيظهرش للمستخدم (طلب أحمد): بيفضل في الذاكرة بس */
 
   const body = () => (S && S.root && S.root.isConnected ? S.root.querySelector('#apBody') : null);
   const head = () => `<h2>هات رقم إنجاز من المنصة</h2><div class="muted small" style="margin-bottom:10px">${S.ids.length > 1 ? `الشخص ${Math.min(S.i + 1, S.ids.length)} من ${S.ids.length} — ` : ''}الكابتشا بتكتبها إنت، والنظام مبيقراهاش ولا بيحلها.</div>`;

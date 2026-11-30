@@ -187,6 +187,16 @@ const api = async (method, url, body, extra = {}) => {
   const st = await api('GET', '/api/stats/overview'); assert.strictEqual(st.status, 200);
   assert.ok(st.json.total >= 2 && st.json.stages.lab.booked >= 2 && st.json.byStatus.waiting >= 2 && Array.isArray(st.json.daily) && st.json.daily.length === 30, 'شكل الإحصائيات: ' + JSON.stringify({ t: st.json.total, lab: st.json.stages.lab, w: st.json.byStatus.waiting, d: st.json.daily.length }));
   const visaRow = st.json.visas.find((v) => v.id === lprof.json.id); assert.ok(visaRow && visaRow.total >= 2 && visaRow.visaNumber === '1306311796' && visaRow.stages.lab.booked >= 2 && visaRow.service.suez >= 0, 'صف التأشيرة في الإحصائيات');
+  /* الشخص عليه بيانات تأشيرة خاصة بيه، واتنقل لدفعة: بيانات تأشيرة الدفعة هي اللي بتمشي */
+  { const own = await api('POST', '/api/people', { data: { nameAr: 'تأشيرة خاصة', passportNo: 'VB0000001', visaNumber: '1999999999', unifiedNumber: '7999999999', jobText: 'نجار' } }); assert.strictEqual(own.status, 200, JSON.stringify(own.json));
+    assert.strictEqual((await api('POST', '/api/people/bulk/profile', { ids: [own.json.id], profileId: lprof.json.id })).json.updated, 1);
+    let g = (await api('GET', `/api/people/${own.json.id}`)).json; assert.strictEqual(g.resolved.values.visaNumber, '1306311796', 'رقم تأشيرة الدفعة'); assert.ok(!g.person.data.visaNumber && g.person.data.jobText === 'نجار', 'نسخة الشخص اتشالت والمهنة فضلت');
+    await api('PUT', `/api/people/${own.json.id}`, { profileId: null, data: { ...g.person.data, visaNumber: '1888888888' } });
+    await api('PUT', `/api/people/${own.json.id}`, { profileId: lprof.json.id, data: { ...g.person.data, visaNumber: '1888888888' } });
+    g = (await api('GET', `/api/people/${own.json.id}`)).json; assert.strictEqual(g.resolved.values.visaNumber, '1306311796', 'اختيار الدفعة من صفحة الشخص');
+    await api('PUT', `/api/people/${own.json.id}`, { profileId: lprof.json.id, data: { ...g.person.data, visaNumber: '1777777777' } });
+    g = (await api('GET', `/api/people/${own.json.id}`)).json; assert.strictEqual(g.resolved.values.visaNumber, '1777777777', 'نفس الدفعة: تعديل الشخص بإيده بيفضل');
+    await api('POST', '/api/people/bulk/delete', { ids: [own.json.id] }); }
   assert.strictEqual((await api('POST', '/api/people/bulk/profile', { ids: [b1], profileId: null })).json.updated, 1);
   r = await api('POST', '/api/people/bulk/delete', { ids: [b1, b2] }); assert.deepStrictEqual([r.json.deleted, r.json.skipped], [2, 0]);
   assert.strictEqual((await api('GET', '/api/brand')).json.brand.length > 0, true, 'اسم النظام');

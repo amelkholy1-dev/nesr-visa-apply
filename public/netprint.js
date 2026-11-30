@@ -33,8 +33,7 @@
     if (!S || !again) {
       if (S) close();
       S = { appNo: digits, name: name || '', personId: personId || '', log: [] };
-      NA.modal(`<h2>ورقة النت — <span dir="ltr">E${e(digits)}</span></h2><div class="muted small" style="margin-bottom:10px">${e(name || '')}</div><div id="npBody"></div>
-        <details class="small muted" style="margin-top:10px"><summary>تفاصيل (اللي الإضافة عملته)</summary><div id="npLog" style="margin-top:4px">${logHtml()}</div></details>`, (m, c) => { S.root = m; S.close = c; m.style.maxWidth = '560px'; }, { sticky: true });
+      NA.modal(`<h2>ورقة النت — <span dir="ltr">E${e(digits)}</span></h2><div class="muted small" style="margin-bottom:10px">${e(name || '')}</div><div id="npBody"></div>`, (m, c) => { S.root = m; S.close = c; m.style.maxWidth = '560px'; }, { sticky: true });
     }
     waiting('بنفتح «إنجاز» ونجيب ورقة الطلب…'); wire(); arm(60000);
     post('VA_NETPRINT', { appNo: digits, name: S.name, personId: S.personId });

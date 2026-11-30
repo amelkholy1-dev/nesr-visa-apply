@@ -54,16 +54,34 @@
       const ids = () => selectedIds();
       const run = async (fn) => { try { await fn(); await load(); } catch (er) { fail(er); } };
       $('#clearSel').onclick = () => { view.querySelectorAll('.sel:checked').forEach((c) => { c.checked = false; }); $('#selAll').checked = false; wireBulk(); };
-      const qb = $('#queueBtn'); if (qb) qb.onclick = async () => {
-        const items = itemsOf(ids()); const notReady = items.filter((x) => !x.ready).length;
-        if (notReady && !confirm(`${notReady} من المحدّدين ناقصين بيانات (هيتملي اللي موجود بس). تكمّل؟`)) return;
-        if (!(await ensureExt())) return; toast(`بدأ طابور ${items.length} شخص. بعد ما تحفظ كل واحد دوس «الشخص التالي» في المنصة.`, 'ok');
-        NA.fillRequest(items[0].id, items.slice(1).map((x) => ({ id: x.id, name: x.name })), items.length, true);
+      /* طابور (واحد ورا التاني) أو «كلهم مع بعض» (كل شخص في تبويب لوحده، لحد 20 في المرة) */
+      const MAX_TOGETHER = 20;
+      const startMany = async (what) => {
+        const items = itemsOf(ids()); if (!items.length) return;
+        const T = { mofa: { name: 'عمل إنجاز', fn: NA.fillRequest, page: 'المنصة', end: 'تكتب الكابتشا وتدوس «حفظ»' }, wafid: { name: 'حجز وافد', fn: NA.wafidRequest, page: 'وافد', end: 'تختار الموعد وتكمّل' }, lab: { name: 'حجز المعمل', fn: NA.labRequest, page: 'المعمل', end: 'تختار اليوم والتحاليل وتأكّد' } }[what];
+        if (what === 'mofa') { const notReady = items.filter((x) => !x.ready).length; if (notReady && !confirm(`${notReady} من المحدّدين ناقصين بيانات (هيتملي اللي موجود بس). تكمّل؟`)) return; }
+        if (!(await ensureExt())) return;
+        const queue = () => { toast(`بدأ ${T.name} لـ ${items.length} شخص: بعد ما تخلّص كل واحد دوس «الشخص التالي» في صفحة ${T.page}.`, 'ok'); T.fn(items[0].id, items.slice(1).map((x) => ({ id: x.id, name: x.name })), items.length, true); };
+        if (items.length < 2) return queue();
+        NA.modal(`<h2>${e(T.name)} — ${items.length} شخص</h2>
+          <div style="display:grid;gap:10px;margin-top:6px">
+            <button class="btn pri" id="mAll" type="button" style="text-align:start;padding:12px"><b>كلهم مع بعض</b><div class="small" style="font-weight:600;margin-top:4px;opacity:.9">كل شخص في تبويب لوحده${items.length > MAX_TOGETHER ? ` (أول ${MAX_TOGETHER} دلوقتي)` : ''}، وكلهم بيتملوا في نفس الوقت. إنت بتعدّي عليهم واحد واحد ${e(T.end)}.</div></button>
+            <button class="btn" id="mQueue" type="button" style="text-align:start;padding:12px"><b>واحد ورا التاني</b><div class="small muted" style="font-weight:600;margin-top:4px">تبويب واحد، وبعد ما تخلّص كل شخص تدوس «الشخص التالي».</div></button>
+          </div>`, (m, close) => {
+          m.querySelector('#mQueue').onclick = () => { close(); queue(); };
+          m.querySelector('#mAll').onclick = async () => {
+            close(); const batch = items.slice(0, MAX_TOGETHER);
+            toast(`بنفتح ${batch.length} تبويب لـ ${T.name}…`, 'ok');
+            for (let i = 0; i < batch.length; i++) { await T.fn(batch[i].id, [], 0, true, { i, n: batch.length }); await new Promise((r) => setTimeout(r, 900)); }
+            toast(`اتفتح ${batch.length} تبويب وبيتملوا${items.length > batch.length ? ` (فاضل ${items.length - batch.length}: حددهم وابدأ تاني)` : ''}. عدّي عليهم واحد واحد و${T.end}.`, 'ok');
+          };
+        });
       };
-      const wq = $('#wafQueueBtn'); if (wq) wq.onclick = async () => { const items = itemsOf(ids()); if (!(await ensureExt())) return; toast(`بدأ طابور وافد: ${items.length} شخص. بعد ما تخلّص كل واحد دوس «الشخص التالي» في صفحة وافد.`, 'ok'); NA.wafidRequest(items[0].id, items.slice(1).map((x) => ({ id: x.id, name: x.name })), items.length, true); };
+      const qb = $('#queueBtn'); if (qb) qb.onclick = () => startMany('mofa');
+      const wq = $('#wafQueueBtn'); if (wq) wq.onclick = () => startMany('wafid');
       const pb = $('#prepBtn'); if (pb) pb.onclick = () => NA.print.prepare(ids());
       const ab = $('#appnoBtn'); if (ab) ab.onclick = () => NA.appno.start(ids(), { skipHave: true, onDone: () => load().catch(() => {}) });
-      const lq = $('#labQueueBtn'); if (lq) lq.onclick = async () => { const items = itemsOf(ids()); if (!(await ensureExt())) return; toast(`بدأ طابور المعمل: ${items.length} شخص. بعد ما تخلّص كل واحد دوس «الشخص التالي» في صفحة المعمل.`, 'ok'); NA.labRequest(items[0].id, items.slice(1).map((x) => ({ id: x.id, name: x.name })), items.length, true); };
+      const lq = $('#labQueueBtn'); if (lq) lq.onclick = () => startMany('lab');
       const bi = $('#bkIns'); if (bi) bi.onclick = () => run(async () => { if (!confirm(`تعلّم ${ids().length} شخص: «التأمين الطبي» ← تم؟`)) throw new Error('اتلغت'); const r = await api('POST', '/people/bulk/stage', { ids: ids(), key: 'insurance', state: 'done' }); toast(`اتعلّم التأمين الطبي لـ ${r.updated} شخص`, 'ok'); }).catch(() => {});
       const ba = $('#bkApply'); if (ba) {
         const syncState = () => { const booking = $('#bkStage').selectedOptions[0].dataset.b === '1'; [...$('#bkState').options].forEach((o) => { o.disabled = o.value === 'booked' && !booking; }); if ($('#bkState').selectedOptions[0].disabled) $('#bkState').value = 'done'; };

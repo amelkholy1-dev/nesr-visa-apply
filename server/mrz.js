@@ -45,6 +45,8 @@ function ymd(s, kind) {
 
 /* السطر الأول: P<EGYSURNAME<<GIVEN<NAMES<<< */
 function parseLine1(l) {
+  if (l.length < 44) l = (l + '<'.repeat(44)).slice(0, 44); /* السطر الأول ناقص «<» في الآخر: نكمّله */
+  else if (l.length > 44) l = l.slice(0, 44);
   const out = { raw: l, docType: l.slice(0, 2).replace(/</g, ''), country: l.slice(2, 5).replace(/</g, ''), surname: '', given: [] };
   const names = l.slice(5);
   const i = names.indexOf('<<');
