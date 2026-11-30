@@ -340,6 +340,8 @@ const MOFA = {
     for (let i = 0; i < 3; i++) await app.evaluate((d) => window.postMessage({ source: 'nesr-visaapply', type: 'VA_LAB', data: d }, location.origin), { personId: String(40 + i), name: 'مع بعض ' + i, lab: { ...LAB, passport: 'A0000000' + i }, issues: [], warns: [], queue: [], queueTotal: 0, multi: { i, n: 3 } });
     const t0 = Date.now(); while (pages.length < 3 && Date.now() - t0 < 20000) await app.waitForTimeout(200);
     ctx.off('page', onPage); assert.strictEqual(pages.length, 3, '3 تبويبات اتفتحت');
+    /* التبويبات اللي بتتفتح في الخلفية: Playwright مبيلحقش أول طلب فيها (chrome-error)، فبنعمل reload (نفس التبويب ونفس بياناته) */
+    for (const p of pages) { await p.waitForTimeout(1500); if (!(await p.evaluate(() => !!document.getElementById('P2_PASSPORT_NUMBER')).catch(() => false))) await p.reload().catch(async () => { await p.waitForTimeout(2000); await p.reload(); }); }
     for (const p of pages) await p.waitForFunction(() => /اتملى \d+ خانة/.test((document.getElementById('nesr-lab-bar') || {}).innerText || ''), null, { timeout: 90000 });
     const passes = (await Promise.all(pages.map((p) => p.evaluate(() => document.getElementById('P2_PASSPORT_NUMBER').value)))).sort();
     assert.deepStrictEqual(passes, ['A00000000', 'A00000001', 'A00000002'], 'كل تبويب اتملى بشخصه: ' + passes);
