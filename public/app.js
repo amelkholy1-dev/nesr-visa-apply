@@ -736,7 +736,7 @@
     if (!extReady) { ping(); await new Promise((rr) => setTimeout(rr, 700)); }
     if (!extReady) return toast('إضافة Chrome مش متركّبة. من «الإضافة» نزّلها وركّبها الأول.', 'err');
     visaReset(); visaLogAdd(mode === 'doc' ? 'بدأ جلب مستند التأشيرة' : 'بدأ البحث');
-    const ok = await new Promise((res) => { bridge.pending.push(res); window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO', data: { name, visaNumber: dd.visaNumber, unifiedNumber: dd.unifiedNumber, mode, embassy: dd.embassy } }, location.origin); setTimeout(() => res(false), 4000); });
+    const ok = await new Promise((res) => { bridge.pending.push(res); window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO', data: { name, visaNumber: dd.visaNumber, docNumber: dd.docNumber || '', unifiedNumber: dd.unifiedNumber, mode, embassy: dd.embassy } }, location.origin); setTimeout(() => res(false), 4000); });
     if (ok) { visaLogAdd('الإضافة فتحت المنصة في الخلفية'); capWait('الخطوة 1 من 2: بنفتح استعلام مستند التأشيرة في الخلفية ونجيب الكابتشا…', 25000, 'مفيش كابتشا وصلت من المنصة خلال 25 ثانية. افتح تبويب المنصة وشوف إيه اللي ظاهر.'); }
     else toast('الإضافة ما ردّتش. اعمل F5 للصفحة وجرّب تاني.', 'err');
   }

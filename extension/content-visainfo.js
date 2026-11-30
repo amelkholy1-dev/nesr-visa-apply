@@ -38,7 +38,7 @@
     const problems = [];
     const st = byId('SearchingType');
     if (st) { st.value = '2'; fire(st); await sleep(400); if (st.value !== '2') problems.push('نوع الاستعلام: اختار «رقم مستند التأشيرة» بإيدك'); }
-    putInput(problems, 'ApplicationNumber', ctx.visaNumber, 'رقم المستند/التأشيرة'); putInput(problems, 'SponserID', ctx.unifiedNumber, 'الرقم الموحد (رقم السجل)');
+    putInput(problems, 'ApplicationNumber', ctx.docNumber || ctx.visaNumber, 'رقم المستند/التأشيرة'); putInput(problems, 'SponserID', ctx.unifiedNumber, 'الرقم الموحد (رقم السجل)');
     const failedBefore = ctx.stage === 'submitted'; if (failedBefore) await send({ kind: 'visainfo-stage', stage: '' });
     const shown = (document.querySelector('.field-validation-error, .validation-summary-errors, .alert-danger, #dlgMessageContent p') || {}).textContent;
     bar('<div><b>🔎 ' + esc(ctx.name || 'ملف الضبط') + '</b> — مستند التأشيرة. اتكتبت الأرقام، والكابتشا بتظهرلك في <b>صفحة النظام</b>: اكتبها هناك ودوس «بحث».</div>' + (problems.length ? '<ul style="margin:4px 18px;padding:0">' + problems.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''));
@@ -65,6 +65,47 @@
       await send({ kind: 'visainfo-captcha', data: { step: 1, image, error: failedBefore, problems, message: failedBefore ? (norm(shown) || 'الكود غلط أو البيانات مش مقبولة: اكتب الكود الجديد') : '' } });
     }
   }
+  /* بعد «بحث»: المنصة ساعات بترد بنافذة صغيرة على نفس الصفحة («لم يتم العثور على اي نتائج» أو كود غلط) من غير ما تفتح صفحة جديدة.
+     كنا بنستنى صفحة جديدة لحد ما النظام يقول «اتأخرت»؛ دلوقتي بنشوف النافذة دي على طول ونقول للنظام. */
+  const isPromo = (t) => /KSA\s*VISA|جرب\s*المنصة|النسخة\s*التجريبية/i.test(t);
+  const visibleModalText = (skip) => {
+    for (const m of document.querySelectorAll('.modal, .bootbox, .ui-dialog')) {
+      if (skip && skip.has(m)) continue;
+      const st = getComputedStyle(m); if (st.display === 'none' || st.visibility === 'hidden' || !(m.classList.contains('in') || m.classList.contains('show') || m.classList.contains('ui-dialog') || st.display === 'block')) continue;
+      const t = norm((m.querySelector('.modal-body, .bootbox-body, .ui-dialog-content') || m).textContent); if (t && !isPromo(t)) return { m, t };
+    }
+    const inline = [...document.querySelectorAll('.validation-summary-errors, .field-validation-error, .alert-danger')].find((x) => !(skip && skip.has(x)) && (x.offsetParent || x.getClientRects().length) && norm(x.textContent));
+    return inline ? { m: null, t: norm(inline.textContent) } : null;
+  };
+  /* اللي ظاهر قبل «بحث» (زي إعلان المنصة) مش بيتحسب */
+  const visibleNow = () => new Set([...document.querySelectorAll('.modal, .bootbox, .ui-dialog, .validation-summary-errors, .field-validation-error, .alert-danger')].filter((x) => { const st = getComputedStyle(x); return st.display !== 'none' && st.visibility !== 'hidden' && (x.offsetParent || x.getClientRects().length); }));
+  async function watchAfterSubmit(before) {
+    const here = location.href; const t0 = Date.now();
+    while (Date.now() - t0 < 30000) {
+      await sleep(300);
+      if (location.href !== here || document.readyState === 'loading') return; /* صفحة جديدة: السكربت بتاعها هيكمّل */
+      const hit = visibleModalText(before); if (!hit) continue;
+      const msg = hit.t.slice(0, 200);
+      try { const c = hit.m && hit.m.querySelector('[data-dismiss="modal"], .close, button'); if (c) c.click(); } catch (e) { /* مش مهم */ }
+      const { ctx } = await send({ kind: 'get-visainfo-ctx' }); if (!ctx) return;
+      await send({ kind: 'visainfo-stage', stage: '' });
+      await send({ kind: 'visainfo-status', data: { text: 'المنصة ردّت على نفس الصفحة: ' + msg } });
+      const notFound = /لم\s*يتم\s*العثور|لا\s*توجد|غير\s*موجود/.test(msg);
+      if (notFound && isHomeSearch()) {
+        /* مستند التأشيرة مش موجود بالرقم ده: بنقول وبنكمّل ببيانات التأشيرة والمهن (الخطوة التانية) لو مطلوبة */
+        const next = ctx.then === 'enjaz';
+        await send({ kind: 'visainfo-captcha', data: { step: 2, only: ctx.mode === 'doc', image: '', error: true, empty: true, next, message: 'مستند التأشيرة: المنصة قالت «' + msg + '» (اتدوّر برقم ' + (ctx.docNumber || ctx.visaNumber) + '). ' + (ctx.docNumber ? '' : 'لو عندك «رقم مستند التأشيرة» اكتبه في خانته وجرّب تاني. ') + (next ? 'بنكمّل ببيانات التأشيرة والمهن…' : '') } });
+        if (next) await send({ kind: 'visainfo-next' });
+        return;
+      }
+      if (notFound) { await send({ kind: 'visainfo-captcha', data: { step: 1, image: '', error: true, message: 'المنصة قالت «' + msg + '»: اتأكد من رقم التأشيرة والرقم الموحد.' } }); return; }
+      /* غالباً الكود غلط: صورة كابتشا جديدة */
+      const img = document.getElementById('imgCaptcha'); const old = img ? img.src : ''; const rb = document.getElementById('btnRefreshCaptcha'); if (rb) rb.click();
+      await waitFor(() => img && img.src !== old && img.complete && img.naturalWidth > 0, 6000);
+      await send({ kind: 'visainfo-captcha', data: { step: isHomeSearch() ? 2 : 1, only: ctx.mode === 'doc', image: await captchaImage(), error: true, message: msg || 'الكود غلط: اكتب الكود الجديد' } });
+      return;
+    }
+  }
   /* أوامر من النظام عن طريق الوسيط: كتابة الكابتشا اللي كتبتها إنت و«بحث»، أو صورة تانية. مفيش أي قراءة/حل للكابتشا بالإضافة */
   try {
     chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -74,7 +115,9 @@
           const cap = document.getElementById('Captcha'); const btn = byId('btnSearch') || document.querySelector('button[name="VisaInformation"], button[type="submit"]');
           if (!cap || !btn) { reply({ ok: false }); return; }
           Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(cap, String(msg.captcha || '')); fire(cap);
+          const before = visibleNow();
           await send({ kind: 'visainfo-stage', stage: 'submitted' }); btn.click(); reply({ ok: true });
+          watchAfterSubmit(before);
         })(); return true;
       }
       if (msg.kind === 'vi-refresh') {

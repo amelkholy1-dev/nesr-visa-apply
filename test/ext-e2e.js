@@ -400,6 +400,17 @@ const MOFA = {
   await app.evaluate(() => window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO_CTL', data: { op: 'cancel' } }, location.origin)); await vp5.waitForEvent('close', { timeout: 15000 }).catch(() => {});
   global.__printEmpty = false;
   /* سيناريو 11: صفحة استعلام المستند مش زي المتوقع (تحويل/دخول…) ← النظام بيتقاله، والإضافة بتكمّل بالتفويض */
+  /* سيناريو 10ب: المنصة بترد «لم يتم العثور» في نافذة على نفس الصفحة (من غير صفحة جديدة) ← النظام بيعرف على طول وبنكمّل بالتفويض والمهن، وإعلان المنصة مش بيتحسب */
+  { const ncB = await app.evaluate(() => window.caps.length);
+    const vpB = await openVi({ name: 'مستند مش موجود', visaNumber: '1000000005', docNumber: '1000000006', unifiedNumber: '7000000001', embassy: '' });
+    await app.waitForFunction((n) => window.caps.slice(n).some((c) => c.step === 2 && c.image), ncB, { timeout: 40000 });
+    assert.strictEqual(await vpB.evaluate(() => document.getElementById('ApplicationNumber').value), '1000000006', 'استعلام المستند بـ «رقم مستند التأشيرة» لو مكتوب');
+    const t0 = Date.now(); const ncB2 = await app.evaluate(() => window.caps.length); await viSubmit('999999');
+    await app.waitForFunction((n) => window.caps.slice(n).some((c) => c.error && c.next && /لم يتم العثور/.test(c.message || '')), ncB2, { timeout: 20000 });
+    assert.ok(Date.now() - t0 < 15000, 'الرد وصل بسرعة (' + (Date.now() - t0) + 'ms)');
+    await app.waitForFunction((n) => window.caps.slice(n).some((c) => c.step === 1 && c.image), ncB2, { timeout: 40000 });
+    await app.evaluate(() => window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO_CTL', data: { op: 'cancel' } }, location.origin));
+    await vpB.waitForEvent('close', { timeout: 15000 }).catch(() => {}); }
   global.__inquiry = 'broken';
   const nCaps3 = await app.evaluate(() => window.caps.length); const nVisa3 = await app.evaluate(() => window.visa.length);
   const vp3 = await openVi({ name: 'ملف تجربة', visaNumber: '1000000001', unifiedNumber: '7000000001', embassy: '' });
