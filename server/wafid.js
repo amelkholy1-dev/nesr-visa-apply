@@ -11,14 +11,14 @@ function intlPhone(raw) {
   if (/^20\d{10}$/.test(t)) return '+' + t;
   return t.slice(0, 15);
 }
-const MARITAL = (code) => (String(code) === '2' ? 'married' : 'unmarried'); /* وافد فيه متزوج / أعزب بس */
+const MARITAL = (code) => (!String(code || '') ? '' : String(code) === '2' ? 'married' : 'unmarried'); /* وافد فيه متزوج / أعزب بس، من نفس «الحالة الاجتماعية» بتاعة إنجاز */
 function build(data, profileData) {
   const r = F.resolve(data, profileData, {}); const v = r.values; const m = r.mofa;
   const issues = [], warns = [];
   const need = (val, label) => { if (!String(val || '').trim()) issues.push(label); };
   need(m.EFIRSTNAME, 'الاسم الأول بالإنجليزي'); need(m.EFAMILY, 'اسم العائلة بالإنجليزي'); need(m.PASSPORTnumber, 'رقم الجواز'); need(v.birthDate, 'تاريخ الميلاد');
   need(v.issueDate, 'تاريخ إصدار الجواز'); need(v.expiryDate, 'تاريخ انتهاء الجواز'); need(v.sex, 'الجنس'); need(v.email, 'البريد الإلكتروني'); need(v.phone, 'رقم الموبايل');
-  need(v.nationalId, 'الرقم القومي'); need(v.medCity, 'مدينة الفحص (من ملف الضبط)'); need(v.medVisa, 'نوع التأشيرة في وافد (من ملف الضبط)');
+  need(v.nationalId, 'الرقم القومي'); need(v.social, 'الحالة الاجتماعية (نفس اللي في إنجاز)'); need(v.medCity, 'مدينة الفحص (من ملف الضبط)'); need(v.medVisa, 'نوع التأشيرة في وافد (من ملف الضبط)');
   if (!v.issuePlace) warns.push('مكان إصدار الجواز فاضي: هنكتب Egypt، راجعه');
   if (v.phone && !/^\+\d{8,13}$/.test(intlPhone(v.phone))) warns.push('رقم الموبايل شكله غير معتاد: وافد بيطلبه بالصيغة +20… (لحد 14 رقم)');
   const payload = {

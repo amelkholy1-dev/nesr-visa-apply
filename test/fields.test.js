@@ -23,4 +23,8 @@ assert.strictEqual(F.resolve({ purpose: 'زيارة عمل' }, { visaKind: '38',
 assert.ok(F.resolve({}, { visaKind: '1' }, {}).issues.some((x) => /مستند التأشيرة/.test(x)));
 assert.ok(!F.resolve({}, { visaKind: '38' }, {}).issues.some((x) => /مستند التأشيرة/.test(x)));
 assert.strictEqual(F.resolve({}, { visaKind: '1', docNumber: '1306039380' }, {}).mofa.DocumentNumber, '1306039380');
+/* قيم تلقائية: الديانة الإسلام، إيميل المكتب، مدينة وافد القاهرة، ونوع تأشيرة وافد حسب إنجاز */
+{ const r = F.resolve({ visaKind: '38' }, {}); assert.deepStrictEqual([r.values.religion, r.values.email, r.values.medCity, r.values.medVisa], ['1', 'nisrelkhaleeg2@gmail.com', 'القاهرة', 'wv']);
+  assert.strictEqual(F.resolve({}, { visaKind: '13', medVisa: 'wv' }).values.medVisa, 'hu', 'وافد بيمشي ورا إنجاز');
+  const o = F.resolve({ email: 'x@y.com', religion: '6', medCity: 'أسيوط' }, {}).values; assert.deepStrictEqual([o.email, o.religion, o.medCity], ['x@y.com', '6', 'أسيوط'], 'القيمة المكتوبة بتغلب'); }
 console.log('fields OK');

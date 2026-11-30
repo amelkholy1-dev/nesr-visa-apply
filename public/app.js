@@ -259,7 +259,7 @@
     else if (f.type === 'date') inner = `<input type="date" data-k="${f.k}" value="${e(val || '')}">`;
     else if (f.type === 'number') inner = `<input type="number" min="0" step="any" inputmode="decimal" data-k="${f.k}" value="${e(val || '')}"${ph ? ` placeholder="${e(ph)}"` : f.hint ? ` placeholder="${e(f.hint)}"` : ''}>`;
     else inner = `<input type="text" data-k="${f.k}" value="${e(val || '')}"${f.max ? ` maxlength="${f.max + 30}"` : ''}${f.ltr ? ' class="ltr"' : ''}${ph ? ` placeholder="${e(ph)}"` : f.hint ? ` placeholder="${e(f.hint)}"` : ''}>`;
-    return `<label class="f">${label}${inner}<span class="over" data-over="${f.k}"></span></label>`;
+    return `<label class="f">${label}${inner}${f.auto ? `<span class="small muted" style="font-weight:600">${e(f.auto)}</span>` : ''}<span class="over" data-over="${f.k}"></span></label>`;
   }
   const collect = (root) => { const o = {}; root.querySelectorAll('[data-k]').forEach((el) => { if (typeof el.value === 'string') o[el.dataset.k] = el.value.trim(); }); return o; };
   const splitArabic = (full) => { const w = String(full || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean); if (!w.length) return {}; if (w.length === 1) return { first: w[0] }; if (w.length === 2) return { first: w[0], family: w[1] }; if (w.length === 3) return { first: w[0], father: w[1], family: w[2] }; return { first: w[0], father: w[1], grand: w.slice(2, -1).join(' '), family: w[w.length - 1] }; };

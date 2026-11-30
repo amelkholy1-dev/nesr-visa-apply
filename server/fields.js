@@ -37,8 +37,8 @@ const GROUPS = [
     { k: 'residence', label: 'مدة الإقامة', type: 'text', scope: 'profile', hint: 'مثلاً: 90' }
   ] },
   { id: 'medical', title: 'الفحص الطبي (موقع وافد)', fields: [
-    { k: 'medCity', label: 'مدينة الفحص', type: 'select', opt: 'medCity', scope: 'both' },
-    { k: 'medVisa', label: 'نوع التأشيرة في وافد', type: 'select', opt: 'medVisa', scope: 'both' },
+    { k: 'medCity', label: 'مدينة الفحص', type: 'select', opt: 'medCity', scope: 'both', auto: 'لو فاضية: القاهرة' },
+    { k: 'medVisa', label: 'نوع التأشيرة في وافد', type: 'select', opt: 'medVisa', scope: 'both', auto: 'بيمشي ورا نوع التأشيرة في إنجاز (عمل / عمل مؤقت ← تأشيرة عمل، حج وعمرة ← عمل موسمية)' },
     { k: 'medPosition', label: 'الوظيفة المتقدم إليها (اختياري)', type: 'select', opt: 'medPosition', scope: 'both' }
   ] },
   { id: 'lab', title: 'حجز المعمل (معامل الصحة العامة)', fields: [
@@ -67,12 +67,12 @@ const GROUPS = [
   { id: 'defaults', title: 'قيم افتراضية للأشخاص', fields: [
     { k: 'passportType', label: 'نوع الجواز', type: 'select', opt: 'passportType', scope: 'both', req: true },
     { k: 'issueCountry', label: 'دولة الإصدار', type: 'select', opt: 'country', scope: 'both', req: true },
-    { k: 'religion', label: 'الديانة', type: 'select', opt: 'religion', scope: 'both', req: true },
+    { k: 'religion', label: 'الديانة', type: 'select', opt: 'religion', scope: 'both', req: true, auto: 'لو فاضية: الإسلام' },
     { k: 'social', label: 'الحالة الاجتماعية', type: 'select', opt: 'social', scope: 'both', req: true },
     { k: 'degree', label: 'المؤهل العلمي', type: 'text', scope: 'both', max: 50, req: true },
     { k: 'degreeSource', label: 'مصدر المؤهل', type: 'text', scope: 'both', max: 50, req: true },
     { k: 'homeAddress', label: 'عنوان السكن داخل السعودية', type: 'text', scope: 'both', max: 200, req: true },
-    { k: 'email', label: 'البريد الإلكتروني', type: 'text', scope: 'both', req: true },
+    { k: 'email', label: 'البريد الإلكتروني', type: 'text', scope: 'both', req: true, hint: 'لو فاضي: nisrelkhaleeg2@gmail.com', auto: 'لو فاضي: nisrelkhaleeg2@gmail.com' },
     { k: 'jobClass', label: 'التصنيف المهني', type: 'select', opt: 'jobClass', scope: 'both', req: true },
     { k: 'jobText', label: 'المهنة (اسمها زي ما بتظهر في المنصة)', type: 'text', scope: 'both', req: true }
   ] }
@@ -132,6 +132,8 @@ const sanitizePerson = (d) => pick(d, PERSON_KEYS);
 const mofaDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(String(iso || '')) ? String(iso).replace(/-/g, '/') : '');
 const text = (list, v) => { const o = (list || []).find(x => String(x.v) === String(v)); return o ? o.t : ''; };
 
+const DEFAULT_EMAIL = 'nisrelkhaleeg2@gmail.com'; /* إيميل المكتب: بيتكتب في المنصة ووافد والمعمل لو الشخص مالوش إيميل */
+const MED_VISA_OF = { 1: 'wv', 38: 'wv', 13: 'hu' }; /* نوع التأشيرة في إنجاز ← نوع التأشيرة في وافد */
 /* التاريخ المتوقع للدخول بيتحسب تلقائي وقت عمل الطلب: النهارده (بتوقيت مصر) + عدد أيام (الافتراضي 17، 0 = متقفل) — بيتظبط من الإعدادات */
 let AUTO_ENTRY_DAYS = 17;
 const setAutoEntryDays = (n) => { const x = parseInt(n, 10); AUTO_ENTRY_DAYS = Number.isFinite(x) && x >= 0 && x <= 365 ? x : 17; };
@@ -150,6 +152,12 @@ function resolve(person, profile, files = {}) {
     const own = p[k]; v[k] = own !== undefined && own !== null && String(own).trim() !== '' ? String(own).trim() : (prof[k] !== undefined && prof[k] !== null ? String(prof[k]).trim() : '');
   }
   { const auto = autoEntryDate(); if (auto) v.expectedEntryDate = auto; } /* تلقائي: النهارده + 17 يوم */
+  /* قيم تلقائية (طلب أحمد): الديانة الإسلام · الإيميل إيميل المكتب · مدينة الفحص في وافد القاهرة — لو الشخص أو الدفعة كاتبين قيمة تانية بتغلب.
+     نوع التأشيرة في وافد بيمشي ورا نوع التأشيرة في إنجاز (عمل / عمل مؤقت ← تأشيرة عمل، العمل المؤقت للحج والعمرة ← عمل موسمية) */
+  if (!v.religion) v.religion = '1';
+  if (!v.email) v.email = DEFAULT_EMAIL;
+  if (!v.medCity) v.medCity = 'القاهرة';
+  { const mv = MED_VISA_OF[String(v.visaKind)]; if (mv) v.medVisa = mv; }
   /* الغرض: لو الشخص ما كتبش غرض بإيده، بيتكتب «نوع التأشيرة لدى الجهة الطالبة» زي ما المنصة بتطبعه */
   { const own = String((p.purpose === undefined || p.purpose === null) ? '' : p.purpose).trim(); const kind = text(OPT.visaKind, v.visaKind); v.purpose = own || [kind, v.sponsorName ? 'لدى ' + v.sponsorName : ''].filter(Boolean).join(' ').slice(0, 100); }
   const ar = names.splitArabic(v.nameAr);
