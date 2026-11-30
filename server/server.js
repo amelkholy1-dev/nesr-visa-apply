@@ -25,7 +25,13 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', (req, res) => res.json({ ok: true, db: db.status() }));
 
 /* لحد ما القاعدة تجهز */
-app.use('/api', (req, res, next) => (db.isReady() ? next() : res.status(503).json({ error: 'السيرفر لسه بيجهّز القاعدة، جرّب كمان شوية', detail: db.status().error })));
+/* لحد ما القاعدة تجهز: الطلب بيستنى لحد 25 ثانية بدل ما يرجع خطأ (الاستضافة بتوقّف السيرفر لما محدش بيستخدمه، وأول طلب بعدها بيصحّيه) */
+app.use('/api', async (req, res, next) => {
+  if (db.isReady()) return next();
+  const t0 = Date.now(); while (!db.isReady() && Date.now() - t0 < 25000) await new Promise((r) => setTimeout(r, 200));
+  if (db.isReady()) return next();
+  res.status(503).json({ error: 'السيرفر لسه بيجهّز القاعدة، جرّب كمان شوية', detail: db.status().error, notReady: true });
+});
 
 /* منع الطلبات المغيّرة من مواقع تانية (CSRF): نفس الموقع أو الإضافة */
 app.use('/api', (req, res, next) => {

@@ -264,6 +264,15 @@ const api = async (method, url, body, extra = {}) => {
 
   /* رقم الطلب من غير E بيتخزّن بـ E، وبيتطابق بالجواز */
   const nb = await api('POST', '/api/people', { data: { nameAr: 'شخص رقم بدون E', passportNo: 'NE0000001' } }); const nid = nb.json.id;
+  /* تأشيرة لشخص واحد (من غير دفعة): بيانات التأشيرة في الشخص نفسه، وبتظهر في القايمة والطباعة والخطاب */
+  { const sv = await api('POST', '/api/people', { data: { nameAr: 'تأشيرة لوحده', passportNo: 'SV0000002', visaNumber: '1000000555', unifiedNumber: '7000000555', sponsorName: 'جهة واحدة', visaKind: '38', embassy: '302' } });
+    assert.strictEqual(sv.status, 200, JSON.stringify(sv.json)); const svid = sv.json.id;
+    const one = (await api('GET', '/api/people')).json.people.find((x) => x.id === svid); assert.deepStrictEqual([one.visaNumber, one.embassy, one.visaKind], ['1000000555', '302', '38'], 'القايمة بتقرا تأشيرة الشخص');
+    const pk = await api('GET', `/api/print/pack/${svid}`); assert.strictEqual(pk.json.visaNumber, '1000000555'); assert.strictEqual(pk.json.letterKind, 'cairo'); assert.ok(!pk.json.missing.some((x) => /رقم التأشيرة/.test(x)));
+    await api('DELETE', `/api/people/${svid}`); }
+  /* التشغيل السريع: القاعدة متعلّم عليها نسخة الجداول، والتشغيل التاني بيخلص بسرعة */
+  { const db2 = require('../server/db'); const sv2 = (await db2.query("SELECT v FROM settings WHERE k = 'schemaVersion'"))[0]; assert.ok(sv2 && Number(JSON.parse(sv2.v)) > 0, 'نسخة الجداول متسجّلة');
+    const t0 = Date.now(); await db2.init(); assert.ok(Date.now() - t0 < 1500, 'التشغيل التاني سريع (' + (Date.now() - t0) + 'ms)'); }
   /* «املاه في الخلفية» من الإعدادات */
   assert.deepStrictEqual((await api('GET', '/api/meta')).json.bgTabs, { mofa: false, wafid: false, lab: false });
   assert.strictEqual((await api('PUT', '/api/settings/tabs', { wafid: true, lab: 1 })).status, 200); assert.deepStrictEqual((await api('GET', '/api/meta')).json.bgTabs, { mofa: false, wafid: true, lab: true });

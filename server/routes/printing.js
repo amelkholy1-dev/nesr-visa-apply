@@ -78,10 +78,10 @@ router.get('/pack/:id(\\d+)', P.need('people.fill'), async (req, res) => {
     const kind = String(v.embassy) === '302' ? 'cairo' : String(v.embassy) === '320' ? 'suez' : '';
     const vars = R.letterVars(row, v); const missing = [];
     if (!row.app_number) missing.push('رقم الطلب (إنجاز) مش مسجّل: سجّله أو دوس «هات رقم إنجاز»');
-    if (!pdata.visaNumber) missing.push('رقم التأشيرة ناقص في الدفعة');
+    if (!v.visaNumber) missing.push('رقم التأشيرة ناقص (في الشخص أو الدفعة)');
     if (!kind) missing.push('الممثلية مش السويس ولا القاهرة: اختار نوع الخطاب بإيدك');
     const lc = kind ? letters.check(kind, vars) : { issues: [] };
-    res.json({ personId: row.id, name: row.name_ar, passportNo: row.passport_no, appNumber: row.app_number || '', visaNumber: String(pdata.visaNumber || ''), embassy: String(v.embassy || ''), letterKind: kind, letterIssues: lc.issues || [], missing, batch: prof ? prof.name : '' });
+    res.json({ personId: row.id, name: row.name_ar, passportNo: row.passport_no, appNumber: row.app_number || '', visaNumber: String(v.visaNumber || ''), embassy: String(v.embassy || ''), letterKind: kind, letterIssues: lc.issues || [], missing, batch: prof ? prof.name : '' });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

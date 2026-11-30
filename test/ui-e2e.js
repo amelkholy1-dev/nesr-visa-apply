@@ -42,16 +42,26 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.check('#pdef'); await page.click('#psave'); await page.waitForURL(/#\/profiles\/\d+/); await page.waitForTimeout(500);
 
     // شخص جديد + MRZ
-    /* رقم التأشيرة والرقم الموحد جوه فورم الشخص: تأشيرة ليها دفعة ← الشخص بيتربط بيها؛ تأشيرة جديدة ← فورم دفعة جديدة برقمها تحت الخانات (وبيبدأ الجلب من المنصة) */
+    /* التأشيرة جوه فورم الشخص: تأشيرة ليها دفعة ← الشخص بيتربط بيها؛ تأشيرة لشخص واحد ← البيانات بتتحفظ في الشخص نفسه */
     const vbProf = await page.evaluate(() => fetch('/api/profiles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'دفعة تأشيرة 777', data: { visaNumber: '1000000777', unifiedNumber: '7000000777' } }) }).then((r) => r.json()));
-    await page.goto(base + '#/people/new'); await page.waitForSelector('#vbNo');
+    await page.goto(base + '#/people/new'); await page.waitForSelector('#pvLookup');
     assert.strictEqual(await page.inputValue('#prof'), '', 'شخص جديد: مفيش دفعة متختارة لوحدها');
-    await page.fill('#vbNo', '1000000777'); await page.fill('#vbUni', '7000000777'); await page.click('#vbGo'); await page.waitForSelector('#vbLink'); await page.click('#vbLink');
+    await page.fill('#personForm [data-k=visaNumber]', '1000000777'); await page.fill('#personForm [data-k=unifiedNumber]', '7000000777'); await page.click('#pvLookup'); await page.waitForSelector('#vbLink'); await page.click('#vbLink');
     await page.waitForFunction((id) => document.getElementById('prof') && document.getElementById('prof').value === String(id), vbProf.id, { timeout: 5000 });
-    assert.strictEqual(await page.inputValue('#vbNo'), '1000000777', 'رقم التأشيرة باين من الدفعة');
-    await page.fill('#vbNo', '1000000888'); await page.fill('#vbUni', '7000000888'); await page.click('#vbGo'); await page.waitForSelector('#vbSave');
-    assert.strictEqual(await page.inputValue('#vbOut #peditor [data-k=visaNumber]'), '1000000888', 'تأشيرة جديدة: فورم الدفعة برقمها جوه صفحة الشخص');
+    assert.strictEqual(await page.inputValue('#personForm [data-k=visaNumber]'), '', 'اتربط بالدفعة: الرقم بيتورّث منها (مش متكرر في الشخص)');
     await page.evaluate((id) => fetch('/api/profiles/' + id, { method: 'DELETE' }), vbProf.id); await page.goto(base + '#/'); await page.waitForTimeout(300);
+    /* تأشيرة لشخص واحد: من غير دفعة، والبيانات بتتحفظ في الشخص */
+    await page.goto(base + '#/people/new'); await page.waitForSelector('#pvLookup');
+    await page.fill('[data-k=nameAr]', 'شخص تأشيرة لوحده'); await page.fill('[data-k=passportNo]', 'SV0000001');
+    await page.fill('#personForm [data-k=visaNumber]', '1000000999'); await page.fill('#personForm [data-k=unifiedNumber]', '7000000999');
+    await page.click('#pvLookup'); await page.waitForTimeout(1200); /* مفيش دفعة بالرقم ده ← بيبدأ الجلب (والإضافة مش متركّبة هنا) */
+    await page.click('#ptabs .tabb[data-tab=visa]'); await page.fill('#personForm [data-k=sponsorName]', 'جهة شخص واحد'); await page.click('#ptabs .tabb[data-tab=personal]');
+    await page.click('#save'); await page.waitForURL(/#\/people\/\d+/); await page.waitForSelector('#pvLookup');
+    const soloId = page.url().match(/people\/(\d+)/)[1];
+    const solo = await page.evaluate(async (pid) => (await (await fetch('/api/people/' + pid)).json()).person.data, soloId);
+    assert.deepStrictEqual([solo.visaNumber, solo.unifiedNumber, solo.sponsorName], ['1000000999', '7000000999', 'جهة شخص واحد'], 'بيانات التأشيرة اتحفظت في الشخص: ' + JSON.stringify(solo));
+    assert.strictEqual(await page.inputValue('#personForm [data-k=visaNumber]'), '1000000999');
+    await page.evaluate((pid) => fetch('/api/people/' + pid, { method: 'DELETE' }), soloId); await page.goto(base + '#/'); await page.waitForTimeout(300);
     await page.goto(base + '#/people/new'); await page.waitForSelector('#mrz'); await page.selectOption('#prof', { label: 'دفعة اختبار' }); await page.waitForSelector('#mrz');
     const cd = mrz.checkDigit; const noF = 'A42014007', dob = '830101', ex = '320701', per = '29001010100011';
     const body = noF + cd(noF) + 'EGY' + dob + cd(dob) + 'M' + ex + cd(ex) + per + cd(per);
@@ -101,7 +111,7 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.goto(base + '#/people/' + firstId); await page.waitForSelector('.split .side');
     assert.ok(await page.isVisible('.side .pv'), 'لوحة صورة الجواز ظاهرة جنب الحقول');
     /* مراحل الطلب في صفحة الشخص + النقط في القايمة + قايمة الطباعة */
-    await tab('visa'); assert.ok(await page.isVisible('#fill') && (await page.textContent('#fill')).trim() === 'عمل إنجاز', 'زرار «عمل إنجاز» في تبويب التأشيرة'); assert.ok((await page.textContent('.tp[data-tab=visa]')).includes('بيانات التأشيرة (من الدفعة)'));
+    await tab('visa'); assert.ok(await page.isVisible('#fill') && (await page.textContent('#fill')).trim() === 'عمل إنجاز', 'زرار «عمل إنجاز» في تبويب التأشيرة'); assert.ok((await page.textContent('.tp[data-tab=visa]')).includes('بيانات التأشيرة والجهة والمهنة'));
     await tab('wafid'); assert.ok((await page.textContent('#ptabs')).includes('ناقص'), 'حالة جاهزية كل خدمة على التبويب'); await page.waitForSelector('.stg[data-stage="medical"]');
     await page.selectOption('.stg[data-stage="medical"] .stS', 'booked'); await page.fill('.stg[data-stage="medical"] .stD', '2026-12-05'); await page.dispatchEvent('.stg[data-stage="medical"] .stD', 'change');
     await page.waitForTimeout(600);

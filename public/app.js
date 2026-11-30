@@ -12,10 +12,12 @@
   async function api(method, url, body) {
     const opt = { method, credentials: 'same-origin', headers: {} };
     if (body instanceof FormData) opt.body = body; else if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
-    const r = await fetch('/api' + url, opt);
-    const j = await r.json().catch(() => ({}));
+    let r = await fetch('/api' + url, opt); let j = await r.json().catch(() => ({}));
+    /* السيرفر لسه بيصحى: بنستنى ونعيد لوحدنا بدل ما نطلّع رسالة (لحد دقيقة) */
+    for (let i = 0; r.status === 503 && j.notReady && i < 6; i++) { toast('السيرفر بيصحى… ثواني', ''); await new Promise((res) => setTimeout(res, 2500)); r = await fetch('/api' + url, opt); j = await r.json().catch(() => ({})); }
     if (r.status === 401 && url !== '/login') { me = null; location.hash = '#/login'; throw new Error(j.error || 'سجّل الدخول'); }
     if (!r.ok) { const er = new Error(j.error || 'حصل خطأ (' + r.status + ')'); er.status = r.status; er.data = j; throw er; }
+    const tt = $('#toast'); if (tt && /السيرفر بيصحى/.test(tt.textContent)) tt.hidden = true;
     return j;
   }
   let toastT;
@@ -75,7 +77,7 @@
     if (!img) {
       visaLogAdd(d.message || 'مفيش صورة كابتشا');
       capCard(`<b>${e(d.message || 'مقدرتش أجيب صورة الكابتشا من المنصة.')}</b><details class="muted small" style="margin-top:6px"><summary>تفاصيل</summary>${(window.__visaLog || []).map((x) => `<div>${e(x)}</div>`).join('')}</details><div class="row" style="margin-top:8px"><button class="btn" id="capOpen">افتح تبويب المنصة واكتب الكابتشا هناك</button><button class="btn" id="capRetry">جرّب تاني</button></div>`);
-      $('#capOpen').onclick = () => visaCtl('open'); $('#capRetry').onclick = () => { const b = $('#visaLookup'); if (b) b.click(); };
+      $('#capOpen').onclick = () => visaCtl('open'); $('#capRetry').onclick = () => { const b = $('#visaLookup') || $('#pvLookup'); if (b) b.click(); };
       return;
     }
     const step = d.step === 2 ? 2 : 1;
@@ -92,10 +94,12 @@
   /* نتيجة «التفويض على تأشيرة»: بيانات الجهة بتتحط في خانات ملف الضبط المفتوح، وقايمة التفاويض/المهن بتظهر تختار منها (من غير حفظ، إنت اللي بتراجع وتدوس حفظ) */
   /* «العنوان» في المنصة بيجي أرقام زي «0, 125322602, 0, 1»: الرقم التاني شكله تليفون الجهة (012-5322602) — بنحطه في «هاتف الجهة» للمراجعة. العنوان نفسه مش موجود */
   const phoneFromAddr = (raw) => { const parts = String(raw || '').split(/[,،]/).map((x) => x.replace(/\D/g, '')); const p = parts.find((x) => x.length >= 8 && x.length <= 10); return p ? (p.startsWith('0') ? p : '0' + p) : ''; };
+  /* البيانات اللي جاية من المنصة بتتحط في: فورم الدفعة (#peditor) أو فورم الشخص نفسه (#personForm) */
+  const visaTarget = () => $('#peditor') || $('#personForm');
   function onVisaInfo(d) {
     clearTimeout(capTimer); { const cb = $('#visaCapBox'); if (cb) cb.innerHTML = ''; } visaLogAdd('وصلت نتيجة التفويض على تأشيرة');
-    const ed = $('#peditor'); const has = (k) => ed && ed.querySelector(`[data-k="${k}"]`);
-    if (!has('sponsorName')) return toast('اتجابت بيانات التأشيرة بس مفيش ملف ضبط مفتوح: افتح الملف من «ملفات الضبط» وجرّب تاني.', 'err');
+    const ed = visaTarget(); const has = (k) => ed && ed.querySelector(`[data-k="${k}"]`);
+    if (!has('sponsorName')) return toast('اتجابت بيانات التأشيرة بس مفيش فورم مفتوح (دفعة أو شخص): افتحه وجرّب تاني.', 'err');
     const put = (k, v) => { const el = has(k); if (!el || !v) return false; if (el.tagName === 'SELECT' && ![...el.options].some((o) => o.value === String(v))) return false; el.value = v; return true; };
     const done = [];
     if (put('sponsorName', d.sponsorName)) done.push('اسم جهة العمل');
@@ -130,8 +134,8 @@
   /* الخطوة 2: «مستند تأشيرة»: نوع التأشيرة، عدد الدخول، مدة الإقامة، المهنة، جهة القدوم */
   function onVisaDoc(d) {
     clearTimeout(capTimer); { const cb = $('#visaCapBox'); if (cb) cb.innerHTML = ''; } visaLogAdd('وصل مستند التأشيرة');
-    const ed = $('#peditor'); const has = (k) => ed && ed.querySelector(`[data-k="${k}"]`);
-    if (!has('visaKind')) return toast('اتجاب مستند التأشيرة بس مفيش ملف ضبط مفتوح: افتح الملف وجرّب تاني.', 'err');
+    const ed = visaTarget(); const has = (k) => ed && ed.querySelector(`[data-k="${k}"]`);
+    if (!has('visaKind')) return toast('اتجاب مستند التأشيرة بس مفيش فورم مفتوح (دفعة أو شخص): افتحه وجرّب تاني.', 'err');
     const put = (k, v) => { const el = has(k); if (!el || !v) return false; if (el.tagName === 'SELECT' && ![...el.options].some((o) => o.value === String(v))) return false; el.value = v; return true; };
     const rows = d.rows || []; const uniq = (k) => [...new Set(rows.map((r) => r[k]).filter(Boolean))];
     const done = [], skipped = [];
@@ -395,13 +399,6 @@
       return `<div class="card svh"><div class="svh-top"><div class="svh-t"><h2>${e(title)}</h2><span class="chip ${miss.length ? 'bad' : 'ok'}">${miss.length ? 'ناقص ' + miss.length : 'البيانات كاملة'}</span></div><div class="svh-act">${can('people.fill') ? actions : ''}</div></div>
         ${miss.length ? `<div class="miss-list"><b>ناقص:</b> ${miss.map(e).join('، ')}</div>` : ''}${note ? `<div class="muted small" style="margin-top:6px">${note}</div>` : ''}${stageRow(STAGE_OF[tab])}</div>`;
     };
-    /* بيانات جاية من الدفعة (قراءة بس) */
-    const summaryCard = (title, keys) => {
-      const pd = profileData(); const fs = keys.map((k) => allFields.find((f) => f.k === k)).filter(Boolean);
-      const val = (f) => (f.type === 'select' ? (pd[f.k] ? optText(f.opt, pd[f.k]) : '') : (pd[f.k] || ''));
-      return `<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="flex:1;margin:0">${e(title)}</h2>${profileId ? `<a class="btn small" href="#/profiles/${profileId}" style="text-decoration:none">تعديل في الدفعة</a>` : ''}</div>
-        <div class="kv">${fs.map((f) => `<div><span>${e(f.label.replace(/\s*\(.*$/, ''))}</span><b${f.ltr ? ' dir="ltr"' : ''}>${val(f) ? e(val(f)) : '<i class="muted">—</i>'}</b></div>`).join('')}</div></div>`;
-    };
     const fieldsCard = (title, fs, hint) => (fs.length ? `<div class="card"><h2>${e(title)}</h2>${hint ? `<div class="muted small" style="margin:-6px 0 10px">${hint}</div>` : ''}<div class="grid">${fs.map((f) => fieldHtml(f, data[f.k], f.fixed ? ((meta.fixed || {})[f.k] || '') : (profileData()[f.k] || ''))).join('')}</div></div>` : '');
     const tabBtn = (t) => { const m = SVC_OF[t.id] && !isNew ? missOf(t.id) : null; return `<button type="button" class="tabb${t.id === curTab ? ' on' : ''}" data-tab="${t.id}">${e(t.title)}${m ? `<span class="tbadge ${m.length ? 'bad' : 'ok'}">${m.length ? 'ناقص ' + m.length : 'جاهز'}</span>` : ''}</button>`; };
     const sideHtml = () => {
@@ -437,8 +434,11 @@
             ${isNew ? '' : `<label class="f" style="min-width:200px">الحالة
             <select id="stSel">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${person.status === k ? ' selected' : ''}>${e(v[0])}</option>`).join('')}</select></label>`}
             <a href="#/profiles" class="small">كل الدفعات</a></div>
-            ${can('profiles.edit') ? `<div class="row" style="margin-top:10px;align-items:end"><label class="f" style="width:200px">رقم التأشيرة<input id="vbNo" dir="ltr" maxlength="20" placeholder="مثلاً: 1306025676" value="${e((profileData() || {}).visaNumber || '')}"></label><label class="f" style="width:200px">الرقم الموحد<input id="vbUni" dir="ltr" maxlength="10" placeholder="مثلاً: 7011022865" value="${e((profileData() || {}).unifiedNumber || '')}"></label><button class="btn pri" id="vbGo" type="button" title="لو فيه دفعة بنفس التأشيرة الشخص بيتربط بيها، ولو مفيش بنجيب البيانات من المنصة ونعمل دفعة">دوّر / هات البيانات</button></div>
-            <div class="muted small" style="margin-top:4px">اكتب رقم التأشيرة والرقم الموحد ودوس «دوّر»: الشخص بيتربط بدفعة التأشيرة دي، ولو مفيش دفعة بنجيب بياناتها من المنصة.</div><div id="vbOut" class="nocollect"></div>` : ''}</div>
+            <div class="muted small" style="margin-top:6px">الدفعة اختيارية: اختارها لو التأشيرة فيها كذا شخص. لو التأشيرة للشخص ده لوحده سيبها فاضية واكتب بيانات التأشيرة هنا.</div></div>
+          <div class="card"><h2>التأشيرة</h2><div class="grid">${['visaNumber', 'unifiedNumber', 'docNumber'].map((k) => allFields.find((f) => f.k === k)).filter(Boolean).map((f) => fieldHtml(f, data[f.k], profileData()[f.k] || '')).join('')}
+            <div class="f" style="align-self:end"><button class="btn pri" id="pvLookup" type="button" title="بيجيب مستند التأشيرة وبعده الجهة والمهن من المنصة، وبيحطهم في خانات الشخص ده (الكابتشا بتكتبها هنا)">هات بيانات التأشيرة من المنصة</button></div></div>
+            <div class="muted small" style="margin-top:4px">لو الشخص في دفعة: الأرقام بتظهر رمادي من الدفعة، ولو كتبت هنا بتبقى للشخص ده بس. «هات البيانات» بيملا نوع التأشيرة والممثلية والجهة والمهنة في تبويب «التأشيرة (إنجاز)».</div>
+            <div id="vbOut"></div><div id="visaCapBox"></div><div id="visaInfoBox"></div><div id="visaDocBox"></div></div>
           <div class="card"><h2>صورة الجواز وقراءة MRZ</h2><div class="row" style="align-items:flex-start">
             <div style="min-width:240px"><input type="file" id="pasF" accept="image/jpeg,image/png,application/pdf">
               <div class="small muted" style="margin-top:6px">${isNew ? 'اختار صورة الجواز (بتترفع أول ما تحفظ).' : 'صورة الجواز للتوثيق والقراءة (مش بتتبعت للمنصة).'}</div>
@@ -454,19 +454,18 @@
         </div><aside class="side">${sideHtml()}</aside></div>`,
         visa: () => `${svcHead('visa', 'التأشيرة (إنجاز)', '<button class="btn pri" id="fill" title="يفتح منصة التأشيرات ويعمل الطلب بالبيانات دي">عمل إنجاز</button>')}
           ${resolved && resolved.warns.length ? `<div class="card"><ul class="list warns">${resolved.warns.map((x) => `<li>${e(x)}</li>`).join('')}</ul></div>` : ''}
-          ${summaryCard('بيانات التأشيرة (من الدفعة)', profFields.filter((f) => tabOfK(f.k) === 'visa').map((f) => f.k))}
-          ${fieldsCard('الوصول والمهنة', bothFields.filter((f) => tabOfK(f.k) === 'visa'), 'القيم دي بتتورّث من الدفعة. اكتب هنا بس لو الشخص ده مختلف.')}`,
+          ${fieldsCard('بيانات التأشيرة والجهة والمهنة', bothFields.filter((f) => tabOfK(f.k) === 'visa' && !['visaNumber', 'unifiedNumber', 'docNumber'].includes(f.k)), 'لو الشخص في دفعة القيم بتتورّث منها (رمادي). تأشيرة لشخص واحد: اكتبها هنا أو دوس «هات بيانات التأشيرة من المنصة» في «بيانات الشخص».')}`,
         wafid: () => `${svcHead('wafid', 'الفحص الطبي (وافد)', '<button class="btn pri" id="wafid" title="يفتح وافد ويملا فورم الحجز">احجز الفحص</button><button class="btn" id="wafidRes" title="يفتح «نتيجة الفحص الطبي» في وافد بالجواز، ينزّل الـ PDF ويفتح نافذة الطباعة، ويسجّل النتيجة">نتيجة الكشف (طباعة + PDF)</button>', 'رقم الموبايل ومكان إصدار الجواز والرقم القومي بتتكتب في تبويب «بيانات الشخص».')}
           ${fieldsCard('بيانات حجز وافد', bothFields.filter((f) => tabOfK(f.k) === 'wafid'), 'بتتورّث من الدفعة. اكتب هنا بس لو الشخص ده مختلف.')}`,
         lab: () => `${svcHead('lab', 'المعامل (معامل الصحة العامة)', '<button class="btn pri" id="lab" title="يفتح موقع المعامل ويملا فورم الحجز">احجز المعمل</button>', 'رقم الموبايل والرقم القومي بتتكتب في تبويب «بيانات الشخص»، ورقم الطلب (إنجاز) في تبويب التأشيرة.')}
           ${fieldsCard('بيانات حجز المعمل', bothFields.filter((f) => tabOfK(f.k) === 'lab'), 'بتتورّث من الدفعة. اكتب هنا بس لو الشخص ده مختلف.')}`,
         letters: () => `${svcHead('letters', 'الخطابات (خطاب الترشيح)', '<button class="btn pri" id="prep" title="باركود رقم الطلب + باركود التأشيرة (برنامج الطباعة) + خطاب الترشيح">تجهيز الطباعة</button>' + (NA.letterKindsFor(curEmb()).includes('suez') ? '<button class="btn" id="letSuez" title="يحمّل خطاب Word بنفس تنسيق نموذج المكتب">خطاب السويس (Word)</button>' : '') + (NA.letterKindsFor(curEmb()).includes('cairo') ? '<button class="btn" id="letCairo" title="يحمّل استمارة Word بنفس تنسيق نموذج المكتب">خطاب القاهرة (Word)</button>' : ''))}
-          ${summaryCard('بيانات الخطابات (من الدفعة)', ['visaNumber', 'unifiedNumber', 'sponsorName', 'jobText', 'visaDate', 'boxNumber', 'agencyNumber'])}`,
+          ${fieldsCard('بيانات الخطابات', bothFields.filter((f) => tabOfK(f.k) === 'letters'), 'رقم التأشيرة والجهة والمهنة بتتاخد من بيانات التأشيرة. لو الشخص في دفعة القيم دي بتتورّث منها.')}`,
         accounts: () => `${fieldsCard('تكلفة الفرد', bothFields.filter((f) => tabOfK(f.k) === 'accounts'), 'لو سيبتها فاضية بتاخد تكلفة الدفعة.')}<div id="payBox"><div class="card muted">بيحمّل الحسابات…</div></div>`
       };
       view.innerHTML = `<div class="page-head"><div><h1>${isNew ? 'شخص جديد' : e(data.nameAr || 'شخص') + ' <span class="pill ' + ((STATUS[person.status] || [0, ''])[1]) + '">' + e((STATUS[person.status] || [person.status])[0]) + '</span>'}</h1>${!isNew && person.appNumber ? `<div class="sub">رقم الطلب (إنجاز): <b dir="ltr">${e(person.appNumber)}</b></div>` : ''}</div></div>
       <div class="tabs" id="ptabs">${TABS.map(tabBtn).join('')}</div>
-      ${TABS.map((t) => `<section class="tp" data-tab="${t.id}"${t.id === curTab ? '' : ' hidden'}>${PANELS[t.id]()}</section>`).join('')}
+      <div id="personForm">${TABS.map((t) => `<section class="tp" data-tab="${t.id}"${t.id === curTab ? '' : ' hidden'}>${PANELS[t.id]()}</section>`).join('')}</div>
       <div class="row actions"><button class="btn pri" id="save">حفظ</button><a href="#/people" class="btn" style="text-decoration:none">رجوع</a>${!isNew && can('people.delete') ? '<button class="btn danger" id="del" style="margin-inline-start:auto">حذف الشخص</button>' : ''}</div>`;
       const setTab = (t) => { curTab = t; try { sessionStorage.setItem('personTab', t); } catch (x) { /* مش مهم */ } view.querySelectorAll('.tabb').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); view.querySelectorAll('.tp').forEach((p) => { p.hidden = p.dataset.tab !== t; }); if (t === 'accounts' && NA.payPanel) NA.payPanel($('#payBox'), id, { onChange: () => {} }); };
       view.querySelectorAll('.tabb').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
@@ -496,8 +495,13 @@
     const wire = () => {
       const stSel = $('#stSel'); if (stSel) stSel.onchange = async () => { try { await api('POST', `/people/${id}/result`, { status: stSel.value }); person.status = stSel.value; toast('اتغيّرت الحالة', 'ok'); } catch (er) { fail(er); } };
       $('#prof').onchange = () => { data = { ...data, ...collect(view) }; profileId = $('#prof').value; draw(); };
-      const vg = $('#vbGo'); if (vg) vg.onclick = () => visaBatchFlow($('#vbNo').value, $('#vbUni').value, $('#vbOut'), async (pid, name) => { data = { ...data, ...collect(view) }; try { profs = await api('GET', '/profiles'); } catch (er) { /* مش مهم */ } profileId = String(pid); draw(); toast('الشخص اتربط بالدفعة «' + (name || '') + '» — دوس حفظ', 'ok'); });
-      [$('#vbNo'), $('#vbUni')].forEach((x) => { if (x) x.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); vg && vg.click(); } }; });
+      const pl = $('#pvLookup'); if (pl) pl.onclick = () => {
+        const cur = { ...profileData() }; for (const [k, v] of Object.entries(collect($('#personForm')))) if (v) cur[k] = v;
+        if (!cur.visaNumber || !cur.unifiedNumber) return toast('اكتب رقم التأشيرة والرقم الموحد الأول', 'err');
+        personVisaFlow(cur.visaNumber, $('#vbOut'),
+          async (pid, name) => { data = { ...data, ...collect(view) }; delete data.visaNumber; delete data.unifiedNumber; try { profs = await api('GET', '/profiles'); } catch (er) { /* مش مهم */ } profileId = String(pid); draw(); toast('الشخص اتربط بالدفعة «' + (name || '') + '» — دوس حفظ', 'ok'); },
+          () => visaLookupStart($('#personForm'), data.nameAr || $('[data-k=nameAr]').value || 'شخص', '', profileData()));
+      };
       $('#save').onclick = () => save().then(() => { if (!isNew) pagePerson(id); }).catch((er) => { if (er.data && er.data.duplicateId && confirm(er.message + '\nتفتحه؟')) location.hash = '#/people/' + er.data.duplicateId; else fail(er); });
       const applyMrz = (r, how) => {
         const cur = collect(view); const gs = {}; Object.entries(r.guess || {}).forEach(([k, v]) => { if (v && !cur[k]) gs[k] = v; }); data = { ...cur, ...gs, ...Object.fromEntries(Object.entries(r.suggest).filter(([, v]) => v)) }; const keep = r.lines.join('\n'); draw();
@@ -739,8 +743,8 @@
 
   /* ===== صفحة دفعة واحدة (جديدة أو للتعديل) ===== */
   /* «بحث وجلب بيانات التأشيرة»: الإضافة بتفتح المنصة في الخلفية، والكابتشا بتظهر هنا (ed = فورم الدفعة اللي فيه خانات التأشيرة) */
-  async function visaLookupStart(ed, name, mode) {
-    const dd = collect(ed);
+  async function visaLookupStart(ed, name, mode, base) {
+    const own = collect(ed); const dd = { ...(base || {}) }; for (const [k, v] of Object.entries(own)) if (v) dd[k] = v; /* قيمة الشخص، ولو فاضية من الدفعة */
     if (!dd.visaNumber || !dd.unifiedNumber) return toast('اكتب رقم التأشيرة والرقم الموحد الأول (في تبويب التأشيرة).', 'err');
     if (!extReady) { ping(); await new Promise((rr) => setTimeout(rr, 700)); }
     if (!extReady) return toast('إضافة Chrome مش متركّبة. من «الإضافة» نزّلها وركّبها الأول.', 'err');
@@ -749,31 +753,17 @@
     if (ok) { visaLogAdd('الإضافة فتحت المنصة في الخلفية'); capWait('الخطوة 1 من 2: بنفتح استعلام مستند التأشيرة في الخلفية ونجيب الكابتشا…', 25000, 'مفيش كابتشا وصلت من المنصة خلال 25 ثانية. افتح تبويب المنصة وشوف إيه اللي ظاهر.'); }
     else toast('الإضافة ما ردّتش. اعمل F5 للصفحة وجرّب تاني.', 'err');
   }
-  /* من صفحة الشخص: رقم التأشيرة + الرقم الموحد (جوه فورم الشخص) ← لو فيه دفعة بنفس التأشيرة الشخص بيتربط بيها،
-     ولو مفيش بنجيب البيانات من المنصة (الكابتشا بتظهر هنا) ونعمل دفعة جديدة. out = المكان اللي النتيجة بتظهر فيه تحت الخانات */
-  async function visaBatchFlow(no, uni, out, onDone) {
-    no = String(no || '').replace(/\D/g, ''); uni = String(uni || '').replace(/\D/g, '');
-    if (!no || !uni) return toast('اكتب رقم التأشيرة والرقم الموحد', 'err');
-    let profs; try { profs = (await api('GET', '/profiles')).profiles; } catch (er) { return fail(er); }
-    const same = profs.filter((p) => String((p.data || {}).visaNumber || '').replace(/\D/g, '') === no);
-    const fetchNew = () => {
-      out.innerHTML = `<div class="card" style="margin-top:10px"><h2>دفعة جديدة للتأشيرة ${e(no)}</h2><div class="muted small" style="margin-bottom:8px">بنجيب البيانات من المنصة: اكتب الكابتشا اللي هتظهر تحت. بعدها راجع ودوس «اعمل الدفعة واربط الشخص».</div>
-        <div id="peditor">${profileTabsHtml({ visaNumber: no, unifiedNumber: uni }, { lookup: true })}</div>
-        <div class="row" style="margin-top:10px;align-items:end"><label class="f" style="flex:1;min-width:260px">اسم الدفعة الجديدة<input id="vbName" placeholder="بيتكتب لوحده من اسم الجهة ورقم التأشيرة"></label><button class="btn green" id="vbSave" type="button">اعمل الدفعة واربط الشخص</button><button class="btn" id="vbCancel" type="button">إلغاء</button></div></div>`;
-      wireTabs(out); const ed = out.querySelector('#peditor');
-      const lb = out.querySelector('#visaLookup'); if (lb) lb.onclick = () => visaLookupStart(ed, 'دفعة ' + no, '');
-      out.querySelector('#vbCancel').onclick = () => { visaCtl('cancel'); out.innerHTML = ''; };
-      out.querySelector('#vbSave').onclick = async () => {
-        const d = collect(ed); const name = out.querySelector('#vbName').value.trim() || [d.sponsorName, d.visaNumber].filter(Boolean).join(' — ') || 'تأشيرة ' + no;
-        try { const x = await api('POST', '/profiles', { name, data: d }); toast('اتعملت الدفعة «' + name + '»', 'ok'); out.innerHTML = ''; onDone(String(x.id), name); } catch (er) { fail(er); }
-      };
-      visaLookupStart(ed, 'دفعة ' + no, '');
-    };
-    if (!same.length) return fetchNew();
-    out.innerHTML = `<div class="card" style="margin-top:10px;background:var(--ok-bg)"><b>فيه دفعة بنفس رقم التأشيرة:</b> ${same.map((p, i) => `<label style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="radio" name="vbPick" value="${p.id}"${i === 0 ? ' checked' : ''}> ${e(p.name)}${p.archived ? ' (مؤرشفة)' : ''}</label>`).join('')}
-      <div class="row" style="margin-top:10px"><button class="btn pri" id="vbLink" type="button">اربط الشخص بيها</button><button class="btn" id="vbNew" type="button">لأ، هات من المنصة واعمل دفعة جديدة</button></div></div>`;
-    out.querySelector('#vbLink').onclick = () => { const c = out.querySelector('input[name=vbPick]:checked'); out.innerHTML = ''; onDone(c.value, (same.find((p) => String(p.id) === c.value) || {}).name); };
-    out.querySelector('#vbNew').onclick = fetchNew;
+  /* من صفحة الشخص: «هات بيانات التأشيرة»: لو فيه دفعة بنفس رقم التأشيرة بنسأل تربطه بيها (تأشيرة لكذا شخص)،
+     ولو لأ (أو اخترت «للشخص ده بس») البيانات بتتجاب من المنصة وبتتحط في خانات الشخص نفسه (تأشيرة لشخص واحد). out = مكان الرسالة */
+  async function personVisaFlow(no, out, onLink, onFetch) {
+    no = String(no || '').replace(/\D/g, '');
+    let same = [];
+    if (no) { try { same = (await api('GET', '/profiles')).profiles.filter((p) => String((p.data || {}).visaNumber || '').replace(/\D/g, '') === no); } catch (er) { /* نكمّل */ } }
+    if (!same.length) { out.innerHTML = ''; return onFetch(); }
+    out.innerHTML = `<div class="card" style="margin-top:10px;background:var(--ok-bg)"><b>التأشيرة دي ليها دفعة (فيها كذا شخص):</b> ${same.map((p, i) => `<label style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="radio" name="vbPick" value="${p.id}"${i === 0 ? ' checked' : ''}> ${e(p.name)}${p.archived ? ' (مؤرشفة)' : ''}</label>`).join('')}
+      <div class="row" style="margin-top:10px"><button class="btn pri" id="vbLink" type="button">اربط الشخص بالدفعة</button><button class="btn" id="vbOwn" type="button">لأ، هات البيانات للشخص ده بس</button></div></div>`;
+    out.querySelector('#vbLink').onclick = () => { const c = out.querySelector('input[name=vbPick]:checked'); out.innerHTML = ''; onLink(c.value, (same.find((p) => String(p.id) === c.value) || {}).name); };
+    out.querySelector('#vbOwn').onclick = () => { out.innerHTML = ''; onFetch(); };
   }
   async function pageProfileEdit(pid) {
     const isNew = pid === 'new';

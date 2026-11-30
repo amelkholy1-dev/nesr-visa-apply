@@ -32,14 +32,15 @@ router.get('/stats/overview', P.need('stats.view'), async (req, res) => {
     const alerts = { expiring: [], expired: [], waiting: [], noPhoto: 0, noProfile: 0, noAppNumber: 0, upcoming: [] };
     const daily = new Map(); for (let i = 29; i >= 0; i--) { const d = isoDay(Date.now() - i * 86400000); daily.set(d, { day: d, created: 0, sent: 0 }); }
     const perUser = new Map(); const perVisa = new Map();
-    const visaOf = (pid) => { const k = pid || 0; if (!perVisa.has(k)) { const pr = profs.get(k); const d = pr ? pr.data : {};
-      perVisa.set(k, { id: k, name: pr ? pr.name : 'من غير ملف ضبط', visaNumber: d.visaNumber || '', visaDate: d.visaDate || '', unifiedNumber: d.unifiedNumber || '', sponsor: d.sponsorName || '', job: d.jobText || '', embassy: d.embassy || '',
+    /* own = بيانات الشخص: تأشيرة لشخص واحد (من غير دفعة) بتظهر برقمها */
+    const visaOf = (pid, own) => { const ownNo = !pid && own && String(own.visaNumber || '').trim(); const k = pid || (ownNo ? 'v' + ownNo : 0); if (!perVisa.has(k)) { const pr = pid ? profs.get(k) : null; const d = pr ? pr.data : (ownNo ? own : {});
+      perVisa.set(k, { id: pid || 0, name: pr ? pr.name : ownNo ? ((own.sponsorName ? own.sponsorName + ' — ' : '') + 'تأشيرة ' + ownNo) : 'من غير ملف ضبط', visaNumber: d.visaNumber || '', visaDate: d.visaDate || '', unifiedNumber: d.unifiedNumber || '', sponsor: d.sponsorName || '', job: d.jobText || '', embassy: d.embassy || '',
         total: 0, due: 0, paid: 0, remaining: 0, status: Object.fromEntries(STATUS_KEYS.map((x) => [x, 0])), stages: emptyStageCounts(), service: Object.fromEntries(R.SERVICES.map(([x]) => [x, 0])), expiring: 0, firstAt: null, lastAt: null, sentDays: [] }); }
       return perVisa.get(k); };
     for (const pr of profs.values()) if (!pr.archived) visaOf(pr.id); /* كل تأشيرة تظهر حتى لو لسه ما فيهاش أشخاص */
 
     for (const p of people) {
-      const d = json(p.data); const prof = profs.get(p.profile_id); if (prof && prof.archived) { archived.people++; continue; } const st = S.parse(p.stages); const vs = visaOf(p.profile_id);
+      const d = json(p.data); const prof = profs.get(p.profile_id); if (prof && prof.archived) { archived.people++; continue; } const st = S.parse(p.stages); const vs = visaOf(p.profile_id, d);
       if (showMoney) { const b = A.balance(A.feeOf(d, prof && prof.data).fee, pays.get(p.id) || 0); acc.paid += b.paid; vs.paid += b.paid; if (b.fee !== null) { acc.due += b.fee; vs.due += b.fee; } if (b.remaining > 0) { acc.remaining += b.remaining; vs.remaining += b.remaining; } if (b.state === 'unpaid') acc.unpaid++; else if (b.state === 'partial') acc.partial++; else if (b.state === 'paid' || b.state === 'over') acc.paidFull++; else acc.noFee++; }
       byStatus[p.status] = (byStatus[p.status] || 0) + 1; vs.total++; vs.status[p.status] = (vs.status[p.status] || 0) + 1;
       const created = isoDay(p.created_at); if (daily.has(created)) daily.get(created).created++;
@@ -51,7 +52,7 @@ router.get('/stats/overview', P.need('stats.view'), async (req, res) => {
       const ex = F.expiryInfo(d.expiryDate, F.autoEntryDate() || d.expectedEntryDate || (prof && prof.data.expectedEntryDate));
       if (p.status !== 'submitted') { if (ex.expired) { alerts.expired.push({ personId: p.id, name: p.name_ar }); vs.expiring++; } else if (ex.short) { alerts.expiring.push({ personId: p.id, name: p.name_ar, days: ex.days }); vs.expiring++; } }
       if (p.status === 'waiting') alerts.waiting.push({ personId: p.id, name: p.name_ar });
-      if (!p.personal_photo) alerts.noPhoto++; if (!p.profile_id) alerts.noProfile++; if (!p.app_number && st.sent.state !== 'done' && p.status === 'submitted') alerts.noAppNumber++;
+      if (!p.personal_photo) alerts.noPhoto++; if (!p.profile_id && !String(json(p.data).visaNumber || '').trim()) alerts.noProfile++; /* الشخص اللي ليه تأشيرة لوحده مش ناقصه دفعة */ if (!p.app_number && st.sent.state !== 'done' && p.status === 'submitted') alerts.noAppNumber++;
       const un = perUser.get(p.created_by) || { user: users.get(p.created_by) || '—', created: 0 }; un.created++; perUser.set(p.created_by, un);
     }
     alerts.upcoming.sort((a, b) => a.date.localeCompare(b.date)); alerts.expiring.sort((a, b) => a.days - b.days);

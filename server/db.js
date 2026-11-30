@@ -15,6 +15,8 @@ async function query(sql, params = []) {
   return rows;
 }
 
+/* زوّد الرقم ده مع أي تغيير في الجداول أو الأعمدة تحت (عشان التشغيل السريع يعرف إن فيه تحديث) */
+const SCHEMA_VERSION = 7;
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS users (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -137,6 +139,9 @@ async function init() {
       waitForConnections: true, connectionLimit: 8, charset: 'utf8mb4', timezone: 'local' });
   }
   await pool.query('SELECT 1');
+  /* تشغيل سريع: لو القاعدة اتظبطت قبل كده بنفس نسخة الجداول، مفيش داعي نراجع كل الجداول تاني مع كل تشغيل
+     (الاستضافة بتعيد تشغيل السيرفر كتير، وده اللي كان بيطوّل «السيرفر لسه بيجهّز القاعدة») */
+  try { const r = (await query("SELECT v FROM settings WHERE k = 'schemaVersion'"))[0]; if (r && JSON.parse(r.v) === SCHEMA_VERSION) { ready = true; lastError = ''; return; } } catch (e) { /* أول مرة: الجداول لسه مش موجودة */ }
   for (const t of TABLES) await pool.query(t);
   /* أعمدة اتضافت بعد أول إصدار (الجداول القديمة بتتحدّث لوحدها) */
   const hasCol = (await query("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'people' AND column_name = 'stages'"))[0].n;
@@ -165,14 +170,15 @@ async function init() {
     await query('INSERT INTO users (username, display_name, pass_hash, role) VALUES (?, ?, ?, ?)', [config.adminUser, 'المدير', await auth.hashPassword(pass), 'admin']);
     console.log(`✅ اتعمل أول مدير: ${config.adminUser}`);
   }
+  await pool.query('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', ['schemaVersion', JSON.stringify(SCHEMA_VERSION)]);
   ready = true; lastError = '';
 }
 
 /* بنحاول لحد ما القاعدة تشتغل (الاستضافة ساعات بتتأخر) من غير ما نوقّف السيرفر */
 async function initWithRetry() {
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 200; i++) {
     try { await init(); console.log('✅ القاعدة جاهزة'); return; }
-    catch (e) { lastError = e.message; console.error('⚠ القاعدة لسه مش جاهزة:', e.message); await new Promise(r => setTimeout(r, Math.min(15000, 2000 + i * 1000))); }
+    catch (e) { lastError = e.message; console.error('⚠ القاعدة لسه مش جاهزة:', e.message); await new Promise(r => setTimeout(r, Math.min(5000, 1000 + i * 500))); }
   }
 }
 
