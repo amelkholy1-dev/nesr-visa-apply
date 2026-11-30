@@ -371,7 +371,9 @@
     const tabOfK = (k) => (meta.tabOf || {})[k] || 'personal';
     const TABS = meta.tabs.filter((t) => !(t.id === 'accounts' && (isNew || !can('payments.view'))));
     let curTab = 'personal'; try { curTab = sessionStorage.getItem('personTab') || 'personal'; } catch (x) { /* مش مهم */ } if (!TABS.some((t) => t.id === curTab)) curTab = 'personal';
-    const SVC_OF = { visa: ['mofa'], wafid: ['wafid'], lab: ['lab'], letters: ['suez', 'cairo'] };
+    /* خطاب الترشيح على حسب ممثلية التأشيرة: القاهرة ← خطاب القاهرة بس، غير كده ← خطاب السويس بس (ولو الممثلية مش متحدّدة: الاتنين) */
+    const curEmb = () => String((data && data.embassy) || (profileData() || {}).embassy || '');
+    const SVC_OF = { visa: ['mofa'], wafid: ['wafid'], lab: ['lab'], get letters() { return NA.letterKindsFor(curEmb()); } };
     const STAGE_OF = { visa: 'sent', wafid: 'medical', lab: 'lab', letters: 'letter' };
     const missOf = (tab) => [...new Set((SVC_OF[tab] || []).flatMap((k) => ((person && person.service) || {})[k] || []))];
     /* صف مرحلة واحدة (لسه / محجوز / تم + تاريخ + ملاحظة) جوه تبويب الخدمة بتاعتها */
@@ -452,7 +454,7 @@
           ${fieldsCard('بيانات حجز وافد', bothFields.filter((f) => tabOfK(f.k) === 'wafid'), 'بتتورّث من الدفعة. اكتب هنا بس لو الشخص ده مختلف.')}`,
         lab: () => `${svcHead('lab', 'المعامل (معامل الصحة العامة)', '<button class="btn pri" id="lab" title="يفتح موقع المعامل ويملا فورم الحجز">احجز المعمل</button>', 'رقم الموبايل والرقم القومي بتتكتب في تبويب «بيانات الشخص»، ورقم الطلب (إنجاز) في تبويب التأشيرة.')}
           ${fieldsCard('بيانات حجز المعمل', bothFields.filter((f) => tabOfK(f.k) === 'lab'), 'بتتورّث من الدفعة. اكتب هنا بس لو الشخص ده مختلف.')}`,
-        letters: () => `${svcHead('letters', 'الخطابات (خطاب الترشيح)', '<button class="btn pri" id="prep" title="باركود رقم الطلب + باركود التأشيرة (برنامج الطباعة) + خطاب الترشيح">تجهيز الطباعة</button><button class="btn" id="letSuez" title="يحمّل خطاب Word بنفس تنسيق نموذج المكتب">خطاب السويس (Word)</button><button class="btn" id="letCairo" title="يحمّل استمارة Word بنفس تنسيق نموذج المكتب">خطاب القاهرة (Word)</button>')}
+        letters: () => `${svcHead('letters', 'الخطابات (خطاب الترشيح)', '<button class="btn pri" id="prep" title="باركود رقم الطلب + باركود التأشيرة (برنامج الطباعة) + خطاب الترشيح">تجهيز الطباعة</button>' + (NA.letterKindsFor(curEmb()).includes('suez') ? '<button class="btn" id="letSuez" title="يحمّل خطاب Word بنفس تنسيق نموذج المكتب">خطاب السويس (Word)</button>' : '') + (NA.letterKindsFor(curEmb()).includes('cairo') ? '<button class="btn" id="letCairo" title="يحمّل استمارة Word بنفس تنسيق نموذج المكتب">خطاب القاهرة (Word)</button>' : ''))}
           ${summaryCard('بيانات الخطابات (من الدفعة)', ['visaNumber', 'unifiedNumber', 'sponsorName', 'jobText', 'visaDate', 'boxNumber', 'agencyNumber'])}`,
         accounts: () => `${fieldsCard('تكلفة الفرد', bothFields.filter((f) => tabOfK(f.k) === 'accounts'), 'لو سيبتها فاضية بتاخد تكلفة الدفعة.')}<div id="payBox"><div class="card muted">بيحمّل الحسابات…</div></div>`
       };
@@ -883,6 +885,8 @@
     } catch (er) { if (er.status !== 401) view.innerHTML = `<div class="card issues">${e(er.message)}</div>`; }
   }
   /* بنشارك الأدوات مع ملفات الصفحات (pages-*.js) */
+  /* ممثلية القاهرة (302) ← خطاب القاهرة، أي ممثلية تانية ← خطاب السويس، مش متحدّدة ← الاتنين */
+  NA.letterKindsFor = (emb) => (String(emb || '') === '302' ? ['cairo'] : String(emb || '') ? ['suez'] : ['suez', 'cairo']);
   Object.assign(NA, { api, e, $, view, toast, fail, STATUS, can, ping, fillRequest, wafidRequest, labRequest, letterDownload, wafidResult, stageDots, fmtDate });
   Object.defineProperties(NA, { me: { get: () => me, configurable: true }, meta: { get: () => meta, configurable: true }, extReady: { get: () => extReady, configurable: true }, extVersion: { get: () => extVersion, configurable: true } });
   /* أزرار القايمة: رجوع/عودة، بحث عن شاشة، تصغير القايمة */

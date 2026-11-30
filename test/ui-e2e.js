@@ -65,7 +65,7 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.fill('[data-k=birthPlace]', 'Cairo'); await page.fill('[data-k=issueDate]', '2024-07-01');
     await page.click('#save'); await page.waitForURL(/#\/people\/\d+/); await page.waitForSelector('#phF');
     const id = page.url().match(/people\/(\d+)/)[1];
-    await tab('letters'); assert.ok(await page.isVisible('#letSuez') && await page.isVisible('#letCairo'), 'أزرار خطاب الترشيح (Word) ظاهرة في تبويب الخطابات');
+    await tab('letters'); assert.ok(await page.isVisible('#letSuez') && !(await page.isVisible('#letCairo')), 'التأشيرة على السويس: خطاب السويس بس');
     /* نتيجة وافد وصلت من الإضافة: النظام بيعرضها وبيسجّل Fit وفيه زرار تنزيل الـ PDF */
     await page.evaluate((pid) => window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_WAFIDRES_RESULT', data: { personId: pid, status: 'fit', statusText: 'Fit', examDate: '2026-08-23', center: 'Test Clinic', passportNo: 'A42014007', name: 'TEST', pdf: 'data:application/pdf;base64,' + btoa('%PDF-1.4\n%%EOF') } }, location.origin), id);
     await page.waitForSelector('#wrDl'); assert.ok((await page.textContent('.modal')).includes('Fit'), 'نتيجة وافد ظاهرة');
@@ -203,7 +203,8 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.click('#clrF'); await page.waitForTimeout(400); await page.selectOption('#anf', 'no'); await page.waitForTimeout(300); assert.ok(!(await page.textContent('#rows')).includes('بدر خليل'), 'فلتر «من غير رقم طلب»'); await page.selectOption('#ef', '320'); await page.selectOption('#anf', 'has'); await page.waitForTimeout(300); assert.ok((await page.textContent('#rows')).includes('بدر خليل'), 'فلتر الممثلية + عنده رقم'); await page.click('#clrF'); await page.waitForTimeout(400);
     /* قايمة «الإجراءات» في الصف: كل حاجة من غير ما تدخل على الشخص */
     await page.goto(base + '#/people'); await page.waitForSelector('#rows .act'); await page.click('#rows tr.click:first-child .act'); await page.waitForSelector('.amenu-list');
-    const mt = await page.textContent('.amenu-list'); for (const t of ['عمل إنجاز', 'هات رقم إنجاز', 'احجز الفحص الطبي', 'احجز المعمل', 'خطاب الترشيح — السويس', 'خطاب الترشيح — القاهرة', 'علّم: تم الفحص الطبي', 'الحسابات والدفع']) assert.ok(mt.includes(t), 'في القايمة: ' + t);
+    const mt = await page.textContent('.amenu-list'); for (const t of ['عمل إنجاز', 'هات رقم إنجاز', 'احجز الفحص الطبي', 'احجز المعمل', 'خطاب الترشيح — السويس', 'علّم: تم الفحص الطبي', 'الحسابات والدفع']) assert.ok(mt.includes(t), 'في القايمة: ' + t);
+    assert.ok(!mt.includes('خطاب الترشيح — القاهرة'), 'التأشيرة على السويس: خطاب القاهرة مش في القايمة');
     assert.ok(!mt.includes('املى الطلب'), 'مفيش «املى الطلب»');
     await page.click('.amenu-list button[data-a="m:lab"]'); await page.waitForFunction(async (pid) => (await (await fetch('/api/people/' + pid)).json()).person.stages.lab.state === 'done', id, { timeout: 15000 }); /* علّم المعمل تم من غير ما تفتح الشخص */
     assert.strictEqual(await page.evaluate(async (pid) => (await (await fetch('/api/people/' + pid)).json()).person.stages.lab.state, id), 'done', 'التعليم السريع اتحفظ');

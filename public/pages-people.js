@@ -3,7 +3,7 @@
 (function () {
   const NA = (window.NA = window.NA || { pages: {} });
   const SERVICES = [['mofa', 'المنصة'], ['wafid', 'وافد'], ['lab', 'المعمل'], ['suez', 'خطاب السويس'], ['cairo', 'خطاب القاهرة']];
-  const SHORT = { mofa: 'إنجاز', wafid: 'وافد', lab: 'معمل', suez: 'سويس', cairo: 'قاهرة' };
+  const SHORT = { mofa: 'إنجاز', wafid: 'وافد', lab: 'معمل', suez: 'خطاب سويس', cairo: 'خطاب قاهرة' };
   const STATE_AR = { '': 'لسه', booked: 'محجوز', done: 'تم' };
 
   NA.goPeople = (filter) => { try { sessionStorage.setItem('peopleFilter', JSON.stringify(filter || {})); } catch (x) { /* مش مهم */ } if (location.hash === '#/people') window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = '#/people'; };
@@ -79,7 +79,7 @@
       const bd = $('#bkDel'); if (bd) bd.onclick = () => run(async () => { if (!confirm(`تحذف ${ids().length} شخص نهائياً؟ (مش هتقدر ترجّعهم)`)) throw new Error('اتلغت'); const r = await api('POST', '/people/bulk/delete', { ids: ids() }); toast(`اتحذف ${r.deleted}${r.skipped ? ' (و' + r.skipped + ' مش مسموحلك تحذفهم)' : ''}`, r.deleted ? 'ok' : 'err'); });
     };
 
-    const svcChips = (p) => SERVICES.map(([k, l]) => { const miss = (p.service || {})[k] || []; return miss.length ? `<span class="chip" title="${e(l + ' — ناقص: ' + miss.join('، '))}">${SHORT[k]} <b>${miss.length}</b></span>` : `<span class="chip ok" title="${e(l)}: جاهز">${SHORT[k]} ✓</span>`; }).join('');
+    const svcChips = (p) => { const lk = NA.letterKindsFor(p.embassy); const SH = lk.length === 1 ? { ...SHORT, suez: 'خطاب', cairo: 'خطاب' } : SHORT; return SERVICES.filter(([k]) => !['suez', 'cairo'].includes(k) || lk.includes(k)).map(([k, l]) => { const miss = (p.service || {})[k] || []; return miss.length ? `<span class="chip" title="${e(l + ' — ناقص: ' + miss.join('، '))}">${SH[k]} <b>${miss.length}</b></span>` : `<span class="chip ok" title="${e(l)}: جاهز">${SH[k]} ✓</span>`; }).join('') };
     const stageCells = (p) => `<span class="stlist">${stages.map((x) => { const c = (p.stages || {})[x.k] || {}; return `<span class="sg" title="${e(x.label + ': ' + STATE_AR[c.state || ''] + (c.date ? ' ' + c.date : ''))}"><span class="dots"><i class="dot ${c.state || ''}"></i></span>${e(x.short || x.k)}</span>`; }).join('')}</span>`;
     /* قايمة إجراءات الصف: كل حاجة تتعمل من القايمة من غير ما تدخل على الشخص */
     /* القايمة بتتحط فوق الصفحة كلها (مش جوه الجدول) عشان ما تتقصّش */
@@ -93,7 +93,7 @@
       const items = [
         fill ? ['go', 'عمل إنجاز (ملء الطلب في المنصة)'] : null, fill ? ['appno', 'هات رقم إنجاز من المنصة'] : null, fill ? ['net', 'طباعة ورقة النت'] : null,
         fill ? ['wafid', 'احجز الفحص الطبي (وافد)'] : null, fill ? ['wres', 'نتيجة الكشف الطبي (وافد) — طباعة + PDF'] : null, fill ? ['lab', 'احجز المعمل'] : null,
-        fill ? ['hr'] : null, fill ? ['prep', 'تجهيز الطباعة (باركودات + خطاب)'] : null, fill ? ['bcApp', 'اطبع باركود رقم الطلب بس'] : null, fill ? ['bcVisa', 'اطبع باركود التأشيرة بس'] : null, fill ? ['suez', 'خطاب الترشيح — السويس (Word)'] : null, fill ? ['cairo', 'خطاب الترشيح — القاهرة (Word)'] : null,
+        fill ? ['hr'] : null, fill ? ['prep', 'تجهيز الطباعة (باركودات + خطاب)'] : null, fill ? ['bcApp', 'اطبع باركود رقم الطلب بس'] : null, fill ? ['bcVisa', 'اطبع باركود التأشيرة بس'] : null, fill && NA.letterKindsFor(p.embassy).includes('suez') ? ['suez', 'خطاب الترشيح — السويس (Word)'] : null, fill && NA.letterKindsFor(p.embassy).includes('cairo') ? ['cairo', 'خطاب الترشيح — القاهرة (Word)'] : null,
         mark ? ['hr'] : null, mark ? ['m:sent', 'علّم: اتبعت للمنصة'] : null, mark ? ['m:insurance', 'علّم: تم التأمين الطبي'] : null, mark ? ['m:medical', 'علّم: تم الفحص الطبي'] : null, mark ? ['m:lab', 'علّم: تم المعمل'] : null, mark ? ['m:letter', 'علّم: اتطبع الخطاب'] : null,
         can('payments.view') ? ['hr'] : null, can('payments.view') ? ['pay', 'الحسابات والدفع'] : null,
         ['hr'], ['open', 'فتح الشخص']
