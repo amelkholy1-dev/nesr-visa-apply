@@ -73,9 +73,13 @@ router.get('/export/tasaheel.xls', P.need('export'), async (req, res) => {
       { name: 'hiddenSheet', hidden: true, rows: COUNTRIES.map((c) => [c]), widths: [24] }
     ]);
     audit.log(req, 'export', null, '', 'تساهيل: ' + data.length + ' شخص');
-    const fname = data.length === 1 && /^[A-Za-z0-9]+$/.test(passports[0]) ? passports[0] : 'tasaheel-' + new Date().toISOString().slice(0, 10); /* شخص واحد: باسم رقم جوازه زي مثال تساهيل */
+    /* تساهيل بيرفض أي اسم ملف فيه غير حروف/أرقام/_/- . Chrome لما الملف يتنزّل تاني بيزوّد « (1)» فبيترفض،
+       فبنحط الساعة في الاسم عشان كل تنزيلة يبقى ليها اسم جديد: A40532176_153208.xls (شخص واحد) أو tasaheel_2026-11-30_153208.xls */
+    const stamp = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date()).replace(/\D/g, '');
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date());
+    const fname = (data.length === 1 && /^[A-Za-z0-9]+$/.test(passports[0]) ? passports[0] : 'tasaheel_' + day) + '_' + stamp;
     res.setHeader('Content-Type', 'application/vnd.ms-excel');
-    res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(fname + '.xls'));
+    res.setHeader('Content-Disposition', 'attachment; filename="' + fname.replace(/[^A-Za-z0-9_-]/g, '') + '.xls"');
     res.send(buf);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
