@@ -42,6 +42,15 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.check('#pdef'); await page.click('#psave'); await page.waitForURL(/#\/profiles\/\d+/); await page.waitForTimeout(500);
 
     // شخص جديد + MRZ
+    /* «من رقم التأشيرة…» في صفحة الشخص: تأشيرة ليها دفعة ← الشخص بيتربط بيها؛ تأشيرة جديدة ← فورم دفعة جديدة برقمها (وبيبدأ الجلب من المنصة) */
+    const vbProf = await page.evaluate(() => fetch('/api/profiles', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'دفعة تأشيرة 777', data: { visaNumber: '1000000777', unifiedNumber: '7000000777' } }) }).then((r) => r.json()));
+    await page.goto(base + '#/people/new'); await page.waitForSelector('#visaBatch'); await page.click('#visaBatch');
+    await page.fill('#vbNo', '1000000777'); await page.fill('#vbUni', '7000000777'); await page.click('#vbGo'); await page.waitForSelector('#vbLink'); await page.click('#vbLink');
+    await page.waitForFunction((id) => document.getElementById('prof') && document.getElementById('prof').value === String(id), vbProf.id, { timeout: 5000 });
+    await page.click('#visaBatch'); await page.fill('#vbNo', '1000000888'); await page.fill('#vbUni', '7000000888'); await page.click('#vbGo'); await page.waitForSelector('#vbSave');
+    assert.strictEqual(await page.inputValue('.modal #peditor [data-k=visaNumber]'), '1000000888', 'تأشيرة جديدة: فورم الدفعة برقمها');
+    await page.evaluate(() => document.querySelectorAll('.modal-bg').forEach((x) => x.remove()));
+    await page.evaluate((id) => fetch('/api/profiles/' + id, { method: 'DELETE' }), vbProf.id); await page.goto(base + '#/'); await page.waitForTimeout(300);
     await page.goto(base + '#/people/new'); await page.waitForSelector('#mrz');
     const cd = mrz.checkDigit; const noF = 'A42014007', dob = '830101', ex = '320701', per = '29001010100011';
     const body = noF + cd(noF) + 'EGY' + dob + cd(dob) + 'M' + ex + cd(ex) + per + cd(per);
