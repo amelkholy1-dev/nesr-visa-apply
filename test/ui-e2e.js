@@ -169,6 +169,11 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     /* جدول المستند رجع فاضي: النظام بيعرض السبب (من غير أي تخمين لرقم تاني) */
     await page.evaluate(() => { window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_VISAINFO_CAPTCHA', data: { step: 2, only: true, image: '', error: true, empty: true, message: 'مستند التأشيرة رجع من غير بيانات (الجدول: «لا توجد بيانات!»).' } }, location.origin); });
     await page.waitForSelector('#capOpen'); assert.ok((await page.textContent('#visaCapBox')).includes('رجع من غير بيانات')); assert.strictEqual(await page.locator('#capPlus').count(), 0, 'مفيش تخمين +1');
+    /* تأشيرة «عمل»: المستند بيرجع «لا توجد بيانات» ← بنكمّل بالتفويض ونوع التأشيرة بيبقى «عمل» */
+    await page.evaluate(() => { document.querySelector('#peditor [data-k=visaKind]').value = ''; window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_VISAINFO_CAPTCHA', data: { step: 2, image: '', error: true, empty: true, next: true, message: 'لا توجد بيانات' } }, location.origin); });
+    await page.waitForFunction(() => /مالهاش مستند/.test((document.getElementById('visaCapBox') || {}).textContent || ''));
+    await page.evaluate(() => window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_VISAINFO_RESULT', data: { sponsorName: 'شركة عمل', unifiedNumber: '7001185532', jobs: [], delegations: [] } }, location.origin));
+    await page.waitForFunction(() => document.querySelector('#peditor [data-k=visaKind]').value === '1'); assert.ok((await page.textContent('#visaInfoBox')).includes('عمل'), 'نوع التأشيرة عمل');
     /* «هات رقم إنجاز»: الإضافة هنا متحاكية برسايل: طلب ← كابتشا ← نتيجة. رقم طلب لجواز تاني مبيتسجّلش */
     await page.goto(base + '#/people/' + id); await page.waitForSelector('#ptabs'); await tab('visa'); await page.waitForSelector('#appNoFetch');
     await page.evaluate(() => { window.__ap = []; window.addEventListener('message', (ev) => { if (ev.data && ev.data.source === 'nesr-visaapply' && /^VA_APPNO/.test(ev.data.type)) window.__ap.push(ev.data); }); window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_READY' }, location.origin); });

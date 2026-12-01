@@ -66,14 +66,15 @@
   let capTimer = null;
   /* سجل الخطوات مش بيظهر على الشاشة: بيتحفظ في الذاكرة وبيظهر بس جوه رسالة المشاكل (تحت «تفاصيل») */
   const visaLogAdd = (t) => { (window.__visaLog = window.__visaLog || []).push(new Date().toLocaleTimeString('ar-EG', { hour12: false }) + ' — ' + t); };
-  const visaReset = () => { window.__visaLog = []; ['visaCapBox', 'visaInfoBox', 'visaDocBox'].forEach((id) => { const b = $('#' + id); if (b) b.innerHTML = ''; }); };
+  const visaReset = () => { window.__visaLog = []; window.__visaNoDoc = false; window.__visaInfoOnly = false; ['visaCapBox', 'visaInfoBox', 'visaDocBox'].forEach((id) => { const b = $('#' + id); if (b) b.innerHTML = ''; }); };
   const visaCtl = (op, captcha) => window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO_CTL', data: { op, captcha: captcha || '' } }, location.origin);
   const capCard = (html) => { const b = $('#visaCapBox'); if (b) b.innerHTML = `<div class="card" style="background:var(--warn-bg);border-color:#ecd9a8;margin-top:8px">${html}</div>`; };
   const capWait = (msg, ms, late) => { clearTimeout(capTimer); capCard(`<b>${e(msg)}</b>`); capTimer = setTimeout(() => onVisaCaptcha({ message: late || 'المنصة اتأخرت في الرد.' }), ms || 30000); };
   function onVisaCaptcha(d) {
     clearTimeout(capTimer); if (!$('#visaCapBox')) return;
     const img = typeof d.image === 'string' && d.image.startsWith('data:image/png;base64,') ? d.image : '';
-    if (!img && d.next) { visaLogAdd(d.message || ''); capWait((d.message || 'مستند التأشيرة ما جابش بيانات') + ' — بنكمّل ببيانات التأشيرة والمهن…', 40000, 'الخطوة 2 (بيانات التأشيرة والمهن) ما ردّتش. افتح تبويب المنصة وشوف إيه اللي ظاهر.'); return; }
+    /* المستند رجع فاضي: ده العادي في تأشيرة «عمل» (مالهاش مستند، المستند بيفتح للعمل المؤقت بس) — بنكمّل بالتفويض على طول */
+    if (!img && d.next) { visaLogAdd(d.message || ''); window.__visaNoDoc = true; capWait('مفيش مستند للتأشيرة دي (تأشيرة «عمل» مالهاش مستند). بنجيب بيانات التأشيرة والمهن من «التفويض على تأشيرة»…', 40000, 'الخطوة 2 (بيانات التأشيرة والمهن) ما ردّتش. افتح تبويب المنصة وشوف إيه اللي ظاهر.'); return; }
     if (!img) {
       visaLogAdd(d.message || 'مفيش صورة كابتشا');
       capCard(`<b>${e(d.message || 'مقدرتش أجيب صورة الكابتشا من المنصة.')}</b><div class="row" style="margin-top:8px"><button class="btn" id="capOpen">افتح تبويب المنصة واكتب الكابتشا هناك</button><button class="btn" id="capRetry">جرّب تاني</button></div>`);
@@ -82,7 +83,7 @@
     }
     const step = d.step === 2 ? 2 : 1;
     visaLogAdd(img ? 'وصلت صورة الكابتشا (' + (d.only ? 'مستند التأشيرة' : 'الخطوة ' + step) + ')' : (d.message || 'مفيش صورة كابتشا'));
-    capCard(`<b>${d.only ? 'مستند التأشيرة: ' : step === 2 ? 'الخطوة 1 من 2 (مستند التأشيرة): ' : 'الخطوة 2 من 2 (بيانات التأشيرة والمهن): '}اكتب رمز الصورة (الكابتشا) ودوس بحث</b>${d.error ? `<div class="pill bad" style="margin-inline-start:8px">${e(d.message || 'الكود غلط: اكتب الكود الجديد')}</div>` : ''}
+    capCard(`<b>${d.only ? 'مستند التأشيرة: ' : step === 2 ? 'الخطوة 1 من 2 (مستند التأشيرة): ' : window.__visaInfoOnly || window.__visaNoDoc ? 'بيانات التأشيرة والمهن: ' : 'الخطوة 2 من 2 (بيانات التأشيرة والمهن): '}اكتب رمز الصورة (الكابتشا) ودوس بحث</b>${d.error ? `<div class="pill bad" style="margin-inline-start:8px">${e(d.message || 'الكود غلط: اكتب الكود الجديد')}</div>` : ''}
       <div class="row" style="margin-top:8px;align-items:center"><img id="capImg" src="${img}" alt="الكابتشا" style="height:46px;border:1px solid var(--line);border-radius:6px;background:#fff"><button class="btn small" id="capRefresh" type="button">صورة تانية</button>
       <input id="capIn" maxlength="8" dir="ltr" autocomplete="off" inputmode="text" style="width:130px;padding:8px;font-size:20px;letter-spacing:3px"><button class="btn pri" id="capGo" type="button">بحث</button><button class="btn small" id="capCancel" type="button">${step === 2 ? 'تخطّي' : 'إلغاء'}</button></div><div class="muted small" id="capMsg" style="margin-top:4px"></div>`);
     const inp = $('#capIn'); inp.focus();
@@ -106,6 +107,8 @@
     if (put('sponsorNumber', d.unifiedNumber)) done.push('رقم الجهة');
     { const ph = phoneFromAddr(d.addressRaw); if (ph && !(has('sponsorPhone') || {}).value && put('sponsorPhone', ph)) done.push('هاتف الجهة (' + ph + ' — من «العنوان» في المنصة، راجعه)'); }
     if (put('visaDate', d.visaDate)) done.push('تاريخ التأشيرة');
+    /* مفيش مستند (أو تأشيرة «عمل» من الأول): نوع التأشيرة «عمل» لو لسه فاضي */
+    if ((window.__visaNoDoc || window.__visaInfoOnly) && !(has('visaKind') || {}).value && put('visaKind', '1')) done.push('نوع التأشيرة: عمل (مالهاش مستند — راجعه)');
     put('unifiedNumber', d.unifiedNumber); if (!(has('visaNumber') || {}).value) put('visaNumber', d.visaNumber);
     if (put('embassy', d.embassyCode)) done.push('الممثلية (' + (d.embassyName || d.embassyCode) + ')' + ((d.triedEmbassies || []).length > 1 ? ' — جرّبنا: ' + d.triedEmbassies.join('، ') : ''));
     if ((d.jobs || []).some((j) => /مصر/.test(j.nationality)) && put('nationality', 'EGY')) done.push('الجنسية (مصر)');
@@ -754,9 +757,11 @@
     if (!dd.visaNumber || !dd.unifiedNumber) return toast('اكتب رقم التأشيرة والرقم الموحد الأول (في تبويب التأشيرة).', 'err');
     if (!extReady) { ping(); await new Promise((rr) => setTimeout(rr, 700)); }
     if (!extReady) return toast('إضافة Chrome مش متركّبة. من «الإضافة» نزّلها وركّبها الأول.', 'err');
-    visaReset(); visaLogAdd(mode === 'doc' ? 'بدأ جلب مستند التأشيرة' : 'بدأ البحث');
+    /* تأشيرة «عمل» مالهاش مستند في المنصة (بيرجع «لا توجد بيانات»): بنروح للتفويض على تأشيرة على طول */
+    if (!mode && String(dd.visaKind || '') === '1') mode = 'info';
+    visaReset(); window.__visaInfoOnly = mode === 'info'; visaLogAdd(mode === 'doc' ? 'بدأ جلب مستند التأشيرة' : 'بدأ البحث');
     const ok = await new Promise((res) => { bridge.pending.push(res); window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO', data: { name, visaNumber: dd.visaNumber, docNumber: dd.docNumber || '', unifiedNumber: dd.unifiedNumber, mode, embassy: dd.embassy } }, location.origin); setTimeout(() => res(false), 4000); });
-    if (ok) { visaLogAdd('الإضافة فتحت المنصة في الخلفية'); capWait('الخطوة 1 من 2: بنفتح استعلام مستند التأشيرة في الخلفية ونجيب الكابتشا…', 25000, 'مفيش كابتشا وصلت من المنصة خلال 25 ثانية. افتح تبويب المنصة وشوف إيه اللي ظاهر.'); }
+    if (ok) { visaLogAdd('الإضافة فتحت المنصة في الخلفية'); capWait(mode === 'info' ? 'تأشيرة «عمل»: بنفتح «التفويض على تأشيرة» في الخلفية ونجيب الكابتشا…' : 'الخطوة 1 من 2: بنفتح استعلام مستند التأشيرة في الخلفية ونجيب الكابتشا…', 25000, 'مفيش كابتشا وصلت من المنصة خلال 25 ثانية. افتح تبويب المنصة وشوف إيه اللي ظاهر.'); }
     else toast('الإضافة ما ردّتش. اعمل F5 للصفحة وجرّب تاني.', 'err');
   }
   /* من صفحة الشخص: «هات بيانات التأشيرة»: لو فيه دفعة بنفس رقم التأشيرة بنسأل تربطه بيها (تأشيرة لكذا شخص)،
