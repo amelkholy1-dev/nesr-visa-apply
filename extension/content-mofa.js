@@ -189,7 +189,7 @@
     { const shownEl = (el) => !!el && el.offsetParent !== null; const ask = document.querySelector('.tr-event-is-document-exist'); const docBox = document.querySelector('.tr_DocumentNumber');
       if (shownEl(ask) || shownEl(docBox) || String(m.VisaKind) === '1') {
         if (m.DocumentNumber) { if (q('IsDocumentNoExist')) { setRadio('IsDocumentNoExist', '1', 'هل يوجد مستند تأشيرة: نعم'); await sleep(400); } setInput('DocumentNumber', m.DocumentNumber, 'رقم المستند'); }
-        else if (shownEl(ask) || shownEl(docBox)) note('رقم المستند', 'manual', 'مطلوب لتأشيرة «عمل»: اكتبه في الدفعة (رقم مستند التأشيرة) أو دوس «مستند التأشيرة فقط»');
+        else if (shownEl(ask) || shownEl(docBox)) note('رقم المستند', 'manual', 'مطلوب لتأشيرة «عمل»: هو نفسه رقم التأشيرة. اكتب رقم التأشيرة في الشخص أو الدفعة');
       } }
     setStatus('عدد مرات الدخول والصلاحية…');
     await sleep(500);

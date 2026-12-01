@@ -21,8 +21,7 @@ const OPT = {
 const GROUPS = [
   { id: 'lookup', title: 'رقم التأشيرة والرقم الموحد', fields: [
     { k: 'visaNumber', label: 'رقم التأشيرة (رقم الصادر)', type: 'text', scope: 'both', max: 20, ltr: true, hint: 'مثلاً: 1306025676' },
-    { k: 'unifiedNumber', label: 'الرقم الموحد (رقم السجل)', type: 'text', scope: 'both', max: 10, ltr: true, hint: 'مثلاً: 7011022865' },
-    { k: 'docNumber', label: 'رقم مستند التأشيرة (بيتطلب لتأشيرة «عمل»)', type: 'text', scope: 'both', max: 20, ltr: true, hint: 'بيتملي من «مستند التأشيرة فقط»' }
+    { k: 'unifiedNumber', label: 'الرقم الموحد (رقم السجل)', type: 'text', scope: 'both', max: 10, ltr: true, hint: 'مثلاً: 7011022865' }
   ] },
   { id: 'letters', title: 'خطابات الترشيح (السويس / القاهرة)', fields: [
     { k: 'visaDate', label: 'تاريخ التأشيرة (هجري)', type: 'text', scope: 'both', max: 12, ltr: true, hint: 'مثلاً: 1448/02/30 — بيتملي من «بحث وجلب المهن»' },
@@ -118,7 +117,7 @@ const USES = {
   visaKind: ['mofa'], nationality: ['mofa', 'tash'], embassy: ['mofa'], entriesText: ['mofa'], entryDays: ['mofa'], residence: ['mofa'], medCity: ['wafid'], medVisa: ['wafid'], medPosition: ['wafid'], autoDeclare: ['mofa', 'wafid'],
   sponsorName: ['mofa', 'letter'], sponsorNumber: ['mofa', 'letter'], sponsorAddress: ['mofa'], sponsorPhone: ['mofa'], comingThrough: ['mofa'], entryPoint: ['mofa'], expectedEntryDate: ['mofa'], purpose: ['mofa'], carNumber: ['mofa'],
   passportType: ['mofa'], issueCountry: ['mofa'], religion: ['mofa'], social: ['mofa', 'wafid'], degree: ['mofa', 'letter'], degreeSource: ['mofa'], homeAddress: ['mofa'], email: ['mofa', 'wafid', 'lab', 'tash'], jobClass: ['mofa'], jobText: ['mofa', 'lab', 'letter'],
-  visaNumber: ['letter', 'lab'], docNumber: ['mofa'], unifiedNumber: ['letter'], visaDate: ['letter'], boxNumber: ['letter'], agencyNumber: ['letter'], labDest: ['lab'], labJob: ['lab'], fee: ['accounts']
+  visaNumber: ['letter', 'lab'], unifiedNumber: ['letter'], visaDate: ['letter'], boxNumber: ['letter'], agencyNumber: ['letter'], labDest: ['lab'], labJob: ['lab'], fee: ['accounts']
 };
 /* كل خانة في أنهي تبويب بتظهر (صفحة الشخص وصفحة الدفعة): personal بيانات الشخص · visa التأشيرة (إنجاز) · wafid · lab · letters · accounts */
 const TABS = [
@@ -195,7 +194,7 @@ function resolve(person, profile, files = {}) {
     ADDRESS_HOME: v.homeAddress, Personal_Email: v.email,
     SPONSER_NAME: v.sponsorName, SPONSER_NUMBER: v.sponsorNumber || v.unifiedNumber, SPONSER_ADDRESS: v.sponsorAddress, SPONSER_PHONE: v.sponsorPhone,
     COMING_THROUGH: v.comingThrough, entryPointText: text(OPT.entryPoint, v.entryPoint) || v.entryPoint, ENTRY_POINT: v.entryPoint,
-    ExpectedEntryDate: mofaDate(v.expectedEntryDate), porpose: v.purpose, car_number: v.carNumber, DocumentNumber: v.docNumber
+    ExpectedEntryDate: mofaDate(v.expectedEntryDate), porpose: v.purpose, car_number: v.carNumber, DocumentNumber: String(v.visaKind) === '1' ? (v.visaNumber || v.docNumber || '') : '' /* رقم المستند = رقم التأشيرة دايماً (أحمد 01-12)، وبيتطلب لتأشيرة «عمل» بس */
   };
 
   /* المشاكل المانعة (blocking) والتنبيهات */
@@ -203,7 +202,7 @@ function resolve(person, profile, files = {}) {
   const need = (k, label) => { if (!String(mofa[k] || '').trim()) issues.push(`${label} ناقص`); };
   const len = (k, label, max) => { if (String(mofa[k] || '').length > max) issues.push(`${label} أطول من ${max} حرف (${String(mofa[k]).length})`); };
   need('VisaKind', 'نوع التأشيرة'); need('EmbassyCode', 'الممثلية');
-  if (String(v.visaKind) === '1' && !v.docNumber) issues.push('رقم مستند التأشيرة ناقص (مطلوب لتأشيرة «عمل»): اكتبه في الدفعة أو دوس «مستند التأشيرة فقط»');
+  if (String(v.visaKind) === '1' && !v.visaNumber && !v.docNumber) issues.push('رقم التأشيرة ناقص (تأشيرة «عمل» بتطلبه في «رقم المستند»)');
   need('EFIRSTNAME', 'الاسم الإنجليزي (الأول)'); need('EFAMILY', 'اسم العائلة بالإنجليزي');
   need('PASSPORTnumber', 'رقم الجواز'); need('PASSPORType', 'نوع الجواز'); need('PASSPORT_ISSUE_PLACE', 'دولة الإصدار');
   need('PASSPORT_ISSUE_DATE', 'تاريخ الإصدار'); need('PASSPORT_EXPIRY_DATe', 'تاريخ الانتهاء'); need('BIRTH_PLACE', 'مكان الميلاد'); need('BIRTH_DATE', 'تاريخ الميلاد');

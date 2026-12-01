@@ -150,7 +150,6 @@
     const embs = uniq('embassy'); const code = embs.length === 1 ? (opt('embassy').find((o) => o.t === embs[0]) || {}).v : ''; if (code && !(has('embassy') || {}).value && put('embassy', code)) done.push('الممثلية (' + embs[0] + ')');
     if (d.sponsorName && !(has('sponsorName') || {}).value && put('sponsorName', d.sponsorName)) done.push('اسم الجهة');
     { const ph = phoneFromAddr(d.addressRaw); if (ph && !(has('sponsorPhone') || {}).value && put('sponsorPhone', ph)) done.push('هاتف الجهة (' + ph + ' — من «العنوان» في المنصة، راجعه)'); }
-    if (d.docNumber && put('docNumber', d.docNumber)) done.push('رقم مستند التأشيرة (' + d.docNumber + ')');
     const box = $('#visaDocBox');
     if (box) box.innerHTML = `<div class="card" style="background:var(--warn-bg);border-color:#ecd9a8;margin-top:8px"><b>من مستند التأشيرة${d.docNumber ? ' رقم ' + e(d.docNumber) : ''}${d.docDate ? ' (' + e(d.docDate) + ')' : ''}</b>
       <ul class="list">${done.length ? `<li>اتملّى في الملف: ${e(done.join('، '))}</li>` : '<li>مفيش حاجة اتملّت</li>'}${skipped.length ? `<li>كمّلها بإيدك: ${e(skipped.join('، '))}</li>` : ''}</ul></div>`;
@@ -437,7 +436,7 @@
             <select id="stSel">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${person.status === k ? ' selected' : ''}>${e(v[0])}</option>`).join('')}</select></label>`}
             <a href="#/profiles" class="small">كل الدفعات</a></div>
             <div class="muted small" style="margin-top:6px">الدفعة اختيارية: اختارها لو التأشيرة فيها كذا شخص. لو التأشيرة للشخص ده لوحده سيبها فاضية واكتب بيانات التأشيرة هنا.</div></div>
-          <div class="card"><h2>التأشيرة</h2><div class="grid">${['visaNumber', 'unifiedNumber', 'docNumber'].map((k) => allFields.find((f) => f.k === k)).filter(Boolean).map((f) => fieldHtml(f, data[f.k], profileData()[f.k] || '')).join('')}
+          <div class="card"><h2>التأشيرة</h2><div class="grid">${['visaNumber', 'unifiedNumber'].map((k) => allFields.find((f) => f.k === k)).filter(Boolean).map((f) => fieldHtml(f, data[f.k], profileData()[f.k] || '')).join('')}
             <div class="f" style="align-self:end"><button class="btn pri" id="pvLookup" type="button" title="بيجيب مستند التأشيرة وبعده الجهة والمهن من المنصة، وبيحطهم في خانات الشخص ده (الكابتشا بتكتبها هنا)">هات بيانات التأشيرة من المنصة</button></div></div>
             <div class="muted small" style="margin-top:4px">لو الشخص في دفعة: الأرقام بتظهر رمادي من الدفعة، ولو كتبت هنا بتبقى للشخص ده بس. «هات البيانات» بيملا نوع التأشيرة والممثلية والجهة والمهنة في تبويب «التأشيرة (إنجاز)».</div>
             <div id="vbOut"></div><div id="visaCapBox"></div><div id="visaInfoBox"></div><div id="visaDocBox"></div></div>
@@ -456,7 +455,7 @@
         </div><aside class="side">${sideHtml()}</aside></div>`,
         visa: () => `${svcHead('visa', 'التأشيرة (إنجاز)', '<button class="btn pri" id="fill" title="يفتح منصة التأشيرات ويعمل الطلب بالبيانات دي">عمل إنجاز</button>')}
           ${resolved && resolved.warns.length ? `<div class="card"><ul class="list warns">${resolved.warns.map((x) => `<li>${e(x)}</li>`).join('')}</ul></div>` : ''}
-          ${fieldsCard('بيانات التأشيرة والجهة والمهنة', bothFields.filter((f) => tabOfK(f.k) === 'visa' && !['visaNumber', 'unifiedNumber', 'docNumber'].includes(f.k)), 'لو الشخص في دفعة القيم بتتورّث منها (رمادي). تأشيرة لشخص واحد: اكتبها هنا أو دوس «هات بيانات التأشيرة من المنصة» في «بيانات الشخص».')}`,
+          ${fieldsCard('بيانات التأشيرة والجهة والمهنة', bothFields.filter((f) => tabOfK(f.k) === 'visa' && !['visaNumber', 'unifiedNumber'].includes(f.k)), 'لو الشخص في دفعة القيم بتتورّث منها (رمادي). تأشيرة لشخص واحد: اكتبها هنا أو دوس «هات بيانات التأشيرة من المنصة» في «بيانات الشخص».')}`,
         wafid: () => `${svcHead('wafid', 'الفحص الطبي (وافد)', '<button class="btn pri" id="wafid" title="يفتح وافد ويملا فورم الحجز">احجز الفحص</button><button class="btn" id="wafidRes" title="يفتح «نتيجة الفحص الطبي» في وافد بالجواز، ينزّل الـ PDF ويفتح نافذة الطباعة، ويسجّل النتيجة">نتيجة الكشف (طباعة + PDF)</button>', 'رقم الموبايل ومكان إصدار الجواز والرقم القومي بتتكتب في تبويب «بيانات الشخص».')}
           ${fieldsCard('بيانات حجز وافد', bothFields.filter((f) => tabOfK(f.k) === 'wafid'), 'بتتورّث من الدفعة. اكتب هنا بس لو الشخص ده مختلف.')}`,
         lab: () => `${svcHead('lab', 'المعامل (معامل الصحة العامة)', '<button class="btn pri" id="lab" title="يفتح موقع المعامل ويملا فورم الحجز">احجز المعمل</button>', 'رقم الموبايل والرقم القومي بتتكتب في تبويب «بيانات الشخص»، ورقم الطلب (إنجاز) في تبويب التأشيرة.')}
