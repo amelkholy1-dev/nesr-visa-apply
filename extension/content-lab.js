@@ -84,6 +84,17 @@
       if (!w.netNumber) return note('رقم الطلب (وثيقة إنجاز)', 'manual', 'الموقع طالبه ورقم الطلب لسه مش مسجّل في النظام'), mark(el), void 0;
       setInput('P2_NET_NUMBER', w.netNumber, 'رقم الطلب (وثيقة إنجاز)');
     });
+    /* الموقع ممكن يفضّي الاسم بعد ما يحسب البيانات من الرقم القومي/الجواز (بيرجع من السيرفر متأخر): بنتأكد مرتين ونرجّعه،
+       ولو اتمسح تاني بنكتبه بدالة الصفحة نفسها (apex.item) */
+    const keep = async () => {
+      for (const [id, v] of [['P2_FULL_NAME', w.fullName], ['P2_PASSPORT_NUMBER', w.passport], ['P2_TEL_NO', w.phone]]) {
+        const el = byId(id); if (!el || !v || val(id) === v) continue;
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value').set.call(el, String(v)); fire(el);
+        if (id === 'P2_FULL_NAME') { await sleep(300); if (val(id) !== v) await send({ kind: 'lab-set', id, value: String(v) }); }
+      }
+    };
+    await sleep(1200); await keep(); await sleep(2500); await keep();
+    if (w.fullName && val('P2_FULL_NAME') !== w.fullName) { note('الاسم بالكامل', 'failed', 'الموقع مسح الاسم: اكتبه بإيدك ' + w.fullName); mark(byId('P2_FULL_NAME')); }
     /* يوم وساعة الحجز والتحاليل والدفع و«تأكيد»: بإيدك، بنعلّم بس مكان يوم الحجز */
     mark(byId('P2_BOOKING_DATE'));
   }

@@ -25,7 +25,7 @@ const GROUPS = [
   ] },
   { id: 'letters', title: 'خطابات الترشيح (السويس / القاهرة)', fields: [
     { k: 'visaDate', label: 'تاريخ التأشيرة (هجري)', type: 'text', scope: 'both', max: 12, ltr: true, hint: 'مثلاً: 1448/02/30 — بيتملي من «بحث وجلب المهن»' },
-    { k: 'boxNumber', label: 'رقم الصندوق (خطاب القاهرة)', type: 'text', scope: 'both', max: 10, ltr: true },
+    { k: 'boxNumber', label: 'رقم الصندوق (خطاب القاهرة)', type: 'text', scope: 'both', max: 10, ltr: true, auto: 'لو فاضي: 464' },
     { k: 'agencyNumber', label: 'رقم الوكالة (خطاب القاهرة)', type: 'text', scope: 'both', max: 20, ltr: true, hint: 'بيتملي من اختيار التفويض' }
   ] },
   { id: 'visa', title: 'بيانات التأشيرة', fields: [
@@ -172,6 +172,7 @@ function resolve(person, profile, files = {}) {
   if (!v.religion) v.religion = '1';
   if (!v.email) v.email = DEFAULT_EMAIL;
   if (!v.phone) v.phone = DEFAULT_PHONE;
+  if (!v.boxNumber) v.boxNumber = '464'; /* رقم الصندوق (خطاب القاهرة): ثابت 464 لو مش مكتوب (طلب أحمد 01-12) */
   if (!v.medCity) v.medCity = 'القاهرة';
   { const mv = MED_VISA_OF[String(v.visaKind)]; if (mv) v.medVisa = mv; }
   /* الغرض: لو الشخص ما كتبش غرض بإيده، بيتكتب «نوع التأشيرة لدى الجهة الطالبة» زي ما المنصة بتطبعه */

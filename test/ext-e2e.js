@@ -108,7 +108,7 @@ const MOFA = {
     if (/\/(Enjaz\/LoadVisaDetails|Enjaz\/LoadEmbassyDelegations|Base\/JTableGetDocumentVisaList)/i.test(rq.url())) {
       global.__jtCalls = (global.__jtCalls || 0) + 1; if (global.__jtBroken) return r.fulfill({ status: 500, contentType: 'text/html', body: 'err' });
       const emb = new URLSearchParams(rq.postData() || '').get('EmbassyId'); const J = (recs) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ Result: 'OK', Records: recs }) });
-      const SUEZ = !global.__cairoOnly && emb === '320', CAIRO = emb === '302';
+      const SUEZ = !global.__cairoOnly && emb === '320', CAIRO = emb === '302' && !!(global.__cairoOnly || global.__cairoToo); /* القاهرة فاضية في الأساس: البحث بيبدأ بيها ويروح السويس */
       if (/LoadVisaDetails/i.test(rq.url())) return J(SUEZ ? [{ Count: 8, Used: 5, JobOrrelation: 'سائق حافلة', NationalityDisplayText: 'مصر', EmbassyDisplayText: 'السويس', Name: '' }] : CAIRO ? [{ Count: 5, Used: 5, JobOrrelation: 'فني', NationalityDisplayText: 'مصر', EmbassyDisplayText: 'القاهرة', Name: '' }] : []);
       if (/LoadEmbassyDelegations/i.test(rq.url())) return J(SUEZ ? [{ Delegationid: '20000001', EmbassyDisplayText: 'السويس', Total: 14, Job: 'سائق حافلة', WkalaNumber: '30000001', Wkalaname: 'وكالة تجربة' }] : CAIRO ? [{ Delegationid: '20000002', EmbassyDisplayText: 'القاهرة', Total: 5, Job: 'فني', WkalaNumber: '30000001', Wkalaname: 'وكالة تجربة' }] : []);
       return J(global.__printEmpty ? [] : [{ VisaKind: 'عمل موسمي', PassportNumber: '', Name: '', Embassy: 'السويس', Gender: 'ذكر', Nationality: 'مصر', JobRelation: 'سائق حافلة', VisaEntyType: 'سفرة واحدة', VisaPeriodDuration: '90' }]);
@@ -369,11 +369,11 @@ const MOFA = {
   /* الخطوة 2: نفس التبويب بيروح لـ «التفويض على تأشيرة» وجهة القدوم من المستند (السويس) */
   await app.waitForFunction(() => window.caps.some((c) => c.step === 1 && c.image), null, { timeout: 40000 });
   const v10 = await vpage.evaluate(() => ({ visa: document.getElementById('VisaNumber').value, reg: document.getElementById('SponserID').value, emb: document.getElementById('Embassy').value, cap: document.getElementById('Captcha').value }));
-  assert.deepStrictEqual([v10.visa, v10.reg, v10.emb, v10.cap], ['1000000001', '7000000001', '320', ''], 'صفحة التفويض اتملت والكابتشا فاضية: ' + JSON.stringify(v10));
+  assert.deepStrictEqual([v10.visa, v10.reg, v10.emb, v10.cap], ['1000000001', '7000000001', '302', ''], 'صفحة التفويض اتملت والكابتشا فاضية: ' + JSON.stringify(v10));
   nc = await app.evaluate(() => window.caps.length); await viSubmit('000000'); await app.waitForFunction((n) => window.caps.length > n, nc, { timeout: 30000 });
   assert.ok((await app.evaluate(() => window.caps[window.caps.length - 1])).error === true, 'كود غلط ← تنبيه + كابتشا جديدة');
   await viSubmit('123456'); await app.waitForFunction(() => window.visa.length > 0, null, { timeout: 40000 });
-  assert.ok(/VisaNumber=1000000001/.test(global.__visaPost) && /SponserID=7000000001/.test(global.__visaPost) && /Embassy=320/.test(global.__visaPost) && /Captcha=123456/.test(global.__visaPost), 'اتبعت للمنصة: ' + global.__visaPost);
+  assert.ok(/VisaNumber=1000000001/.test(global.__visaPost) && /SponserID=7000000001/.test(global.__visaPost) && /Embassy=302/.test(global.__visaPost) && /Captcha=123456/.test(global.__visaPost), 'اتبعت للمنصة (القاهرة الأول): ' + global.__visaPost);
   const vi = await app.evaluate(() => window.visa[0]);
   assert.deepStrictEqual([vi.visaNumber, vi.visaDate, vi.sponsorName, vi.unifiedNumber, vi.embassyCode, vi.embassyName], ['1000000001', '1447/09/25', 'شركة تجربة للنقل', '7000000001', '320', 'السويس'], JSON.stringify(vi));
   assert.deepStrictEqual(vi.delegations, [{ number: '20000001', embassy: 'السويس', count: '14', job: 'سائق حافلة', agencyNumber: '30000001', agencyName: 'وكالة تجربة' }], 'التفاويض: السويس');
@@ -415,8 +415,13 @@ const MOFA = {
   { const ncA = await app.evaluate(() => window.caps.length);
     const vpA = await openVi({ name: 'تأشيرة مش موجودة', visaNumber: '1000000099', unifiedNumber: '7000000001', embassy: '', mode: 'info' });
     await app.waitForFunction((n) => window.caps.slice(n).some((c) => c.step === 1 && c.image), ncA, { timeout: 40000 });
+    /* مفيش في القاهرة ← بيغيّر جهة القدوم للسويس ويطلب كابتشا جديدة */
+    const ncA1 = await app.evaluate(() => window.caps.length); await viSubmit('123456');
+    await app.waitForFunction((n) => window.caps.slice(n).some((c) => c.step === 1 && c.image && /بندوّر في السويس/.test(c.message || '')), ncA1, { timeout: 25000 });
+    assert.strictEqual(await vpA.evaluate(() => document.getElementById('Embassy').value), '320', 'جهة القدوم بقت السويس');
     const t0 = Date.now(); const ncA2 = await app.evaluate(() => window.caps.length); await viSubmit('123456');
     await app.waitForFunction((n) => window.caps.slice(n).some((c) => c.notFound && /لم يتم العثور/.test(c.message || '')), ncA2, { timeout: 25000 });
+    assert.ok(/Embassy=320/.test(global.__visaPost), 'التانية اتبعتت بالسويس: ' + global.__visaPost);
     assert.ok(Date.now() - t0 < 20000, 'مفيش تأشيرة: الرد وصل بسرعة (' + (Date.now() - t0) + 'ms)');
     assert.ok(!(await app.evaluate((n) => window.caps.slice(n).some((c) => c.image), ncA2)), 'مفيش كابتشا تانية لما التأشيرة مش موجودة');
     await app.evaluate(() => window.postMessage({ source: 'nesr-visaapply', type: 'VA_VISAINFO_CTL', data: { op: 'cancel' } }, location.origin));

@@ -49,16 +49,28 @@
     const image = await captchaImage();
     await send({ kind: 'visainfo-captcha', data: { step: 2, only: ctx.mode === 'doc', image, error: failedBefore, problems, message: failedBefore ? (norm(shown) || 'الكود غلط أو الرقم مش مقبول: اكتب الكود الجديد، أو دوس «تخطّي» لو الرقم مش رقم مستند') : '' } });
   }
+  /* جهة القدوم في «التفويض على تأشيرة»: القاهرة الأول، ولو مفيش بيانات السويس (طلب أحمد 01-12) */
+  const EMB_ORDER = ['302', '320'];
+  const EMB_AR = { '302': 'القاهرة', '320': 'السويس', '321': 'الإسكندرية' };
   async function runSearch(ctx) {
     const problems = [];
     const put = (id, v, label) => putInput(problems, id, v, label);
     put('VisaNumber', ctx.visaNumber, 'رقم الصادر'); put('SponserID', ctx.unifiedNumber, 'الرقم الموحد (رقم السجل)');
+    /* رجعنا من «بحث» والمنصة قالت مفيش نتيجة في القاهرة: نجرّب السويس بكابتشا جديدة */
+    let switched = '';
+    if (ctx.inline && ctx.stage === 'submitted' && notFoundText()) { const nx = EMB_ORDER[EMB_ORDER.indexOf(ctx.embTry || EMB_ORDER[0]) + 1]; if (nx) { switched = ctx.embTry || EMB_ORDER[0]; ctx.embTry = nx; await send({ kind: 'visainfo-set', embTry: nx }); } }
     const em = document.getElementById('Embassy');
-    const wantEmb = ctx.embassy || '320'; /* لو الممثلية مش متحدّدة في ملف الضبط: السويس (المنصة بتبدأ بـ «ابوجا» وده مش المطلوب) */
+    const wantEmb = ctx.embTry || EMB_ORDER[0];
     if (em && wantEmb) {
       const o = [...em.options].find((x) => String(x.value) === String(wantEmb));
       if (o) { em.value = o.value; fire(em); await sleep(300); if (String(em.value) !== String(o.value)) problems.push('جهة القدوم: اختارها بإيدك'); } else problems.push('جهة القدوم: مش لاقي الممثلية في القايمة — اختارها بإيدك');
     } else problems.push('جهة القدوم: اختارها بإيدك');
+    if (switched) {
+      await send({ kind: 'visainfo-stage', stage: '' });
+      const image = await captchaImage();
+      await send({ kind: 'visainfo-captcha', data: { step: 1, image, error: true, problems, message: 'مفيش بيانات في ' + EMB_AR[switched] + '، بندوّر في ' + EMB_AR[wantEmb] + ': اكتب الكود الجديد' } });
+      return;
+    }
     const failedBefore = ctx.stage === 'submitted'; /* لو رجعنا لصفحة البحث بعد ما بعتنا: الكود غلط أو البيانات مش مقبولة */
     if (failedBefore) await send({ kind: 'visainfo-stage', stage: '' });
     const shown = (document.querySelector('.field-validation-error, .validation-summary-errors, .alert-danger') || {}).textContent;
@@ -67,7 +79,7 @@
     if (ctx.inline) {
       /* رجعنا من «بحث» والمنصة قالت مفيش نتيجة: نقول على طول (من غير كابتشا تانية) */
       const nf = failedBefore ? notFoundText() : '';
-      if (nf) { await send({ kind: 'visainfo-captcha', data: { step: 1, image: '', error: true, notFound: true, message: 'المنصة قالت «' + nf + '»: مفيش تأشيرة بالرقم ' + (ctx.visaNumber || '') + ' والرقم الموحد ' + (ctx.unifiedNumber || '') + '. اتأكد من الرقمين.' } }); return; }
+      if (nf) { await send({ kind: 'visainfo-captcha', data: { step: 1, image: '', error: true, notFound: true, message: 'المنصة قالت «' + nf + '»: مفيش تأشيرة بالرقم ' + (ctx.visaNumber || '') + ' والرقم الموحد ' + (ctx.unifiedNumber || '') + ' في القاهرة ولا السويس. اتأكد من الرقمين.' } }); return; }
       const image = await captchaImage();
       await send({ kind: 'visainfo-captcha', data: { step: 1, image, error: failedBefore, problems, message: failedBefore ? (norm(shown) || 'الكود غلط أو البيانات مش مقبولة: اكتب الكود الجديد') : '' } });
     }
@@ -105,7 +117,18 @@
         if (next) await send({ kind: 'visainfo-next' });
         return;
       }
-      if (notFound) { await send({ kind: 'visainfo-captcha', data: { step: 1, image: '', error: true, message: 'المنصة قالت «' + msg + '»: اتأكد من رقم التأشيرة والرقم الموحد.' } }); return; }
+      if (notFound && isEnjazSearch()) {
+        /* مفيش في القاهرة: نجرّب السويس (بنغيّر جهة القدوم وبنجيب كابتشا جديدة تكتبها) */
+        const cur = ctx.embTry || EMB_ORDER[0]; const nx = EMB_ORDER[EMB_ORDER.indexOf(cur) + 1]; const em = byId('Embassy');
+        if (nx && em && [...em.options].some((o) => String(o.value) === nx)) {
+          await send({ kind: 'visainfo-set', embTry: nx }); em.value = nx; fire(em); await sleep(300);
+          const img = document.getElementById('imgCaptcha'); const old = img ? img.src : ''; const rb = document.getElementById('btnRefreshCaptcha'); if (rb) rb.click();
+          await waitFor(() => img && img.src !== old && img.complete && img.naturalWidth > 0, 6000);
+          await send({ kind: 'visainfo-captcha', data: { step: 1, image: await captchaImage(), error: true, message: 'مفيش بيانات في ' + EMB_AR[cur] + '، بندوّر في ' + EMB_AR[nx] + ': اكتب الكود الجديد' } });
+          return;
+        }
+      }
+      if (notFound) { await send({ kind: 'visainfo-captcha', data: { step: 1, image: '', error: true, message: 'المنصة قالت «' + msg + '»: مفيش تأشيرة بالرقم ده في القاهرة ولا السويس. اتأكد من رقم التأشيرة والرقم الموحد.' } }); return; }
       /* غالباً الكود غلط: صورة كابتشا جديدة */
       const img = document.getElementById('imgCaptcha'); const old = img ? img.src : ''; const rb = document.getElementById('btnRefreshCaptcha'); if (rb) rb.click();
       await waitFor(() => img && img.src !== old && img.complete && img.naturalWidth > 0, 6000);
@@ -185,7 +208,7 @@
     /* الطريقة السريعة: نسأل المنصة على طول لكل ممثلية (الممثلية الحالية الأول، وبعدها السويس ثم القاهرة ثم الإسكندرية) */
     let viaApi = false; let apiCode = ''; const apiTried = []; let apiErr = '';
     try {
-      const order = [startCode, '320', '302', '321'].filter((c, i, a) => c && a.indexOf(c) === i);
+      const order = ['302', '320', startCode, '321'].filter((c, i, a) => c && a.indexOf(c) === i); /* القاهرة الأول وبعدها السويس */
       for (const code of order) {
         const [js, ds] = await Promise.all([jt('/Enjaz/LoadVisaDetails', 'EmbassyId=' + encodeURIComponent(code)), byId('dvDelegationsInEmbassies') ? jt('/Enjaz/LoadEmbassyDelegations', 'EmbassyId=' + encodeURIComponent(code)) : Promise.resolve([])]);
         viaApi = true; const o = sel && [...sel.options].find((x) => String(x.value) === code); apiTried.push(o ? cut(o.textContent, 30) : (NAMES0[code] || code));
@@ -208,7 +231,7 @@
     await settle('dvJobsGrid'); if (byId('dvDelegationsInEmbassies')) await settle('dvDelegationsInEmbassies');
     { const g0 = grab(); merge(g0); if (hasData(g0)) foundCode = startCode; }
     const tried = [startName || startCode];
-    for (const code of ['320', '302', '321']) {
+    for (const code of ['302', '320', '321']) {
       if (foundCode) break;
       const opt2 = sel && [...sel.options].find((o) => String(o.value) === code);
       if (!opt2 || code === startCode) continue;

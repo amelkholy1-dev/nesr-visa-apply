@@ -61,6 +61,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       const tab = await chrome.tabs.create({ url: infoOnly ? VISAINFO_URL : VISADOC_URL, active: false });
       await store.set({ ['vctx_' + tab.id]: { ...ctx, inline: true, stage: '', phase: infoOnly ? 'enjaz' : 'inquiry', then }, visainfoTab: tab.id });
       reply({ ok: true });
+    } else if (msg.kind === 'visainfo-set') {
+      /* جهة القدوم اللي بنجرّبها في «التفويض على تأشيرة» (القاهرة ← السويس) */
+      const key = 'vctx_' + (sender.tab && sender.tab.id); const o = await store.get(key); const v = String(msg.embTry || '');
+      if (o[key] && /^\d{3}$/.test(v)) await store.set({ [key]: { ...o[key], embTry: v } }); reply({ ok: true });
     } else if (msg.kind === 'visainfo-ctl') {
       /* أوامر من صفحة النظام لتبويب المنصة: submit (الكابتشا اللي كتبتها) · refresh (صورة تانية) · open (افتح التبويب) · cancel */
       const o = await store.get('visainfoTab'); const tid = o.visainfoTab;
@@ -258,7 +262,9 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     } else if (msg.kind === 'lab-set') {
       /* خانة تاريخ في صفحة المعمل (APEX): بنحطها بدالة الصفحة نفسها عشان أحداثها تشتغل. بنقبل خانة واحدة معروفة وقيمة تاريخ بس */
       const id = String(msg.id || ''); const value = String(msg.value || '');
-      if (id !== 'P2_DATE_OF_BIRTH' || !/^\d{2}-\d{2}-\d{4}$/.test(value)) { reply({ ok: false, why: 'قيمة غلط' }); return; }
+      /* خانات معروفة بس: تاريخ الميلاد (تاريخ) والاسم بالكامل (حروف إنجليزي ومسافات) */
+      const okVal = id === 'P2_DATE_OF_BIRTH' ? /^\d{2}-\d{2}-\d{4}$/.test(value) : id === 'P2_FULL_NAME' ? /^[A-Z][A-Z' -]{1,199}$/.test(value) : false;
+      if (!okVal) { reply({ ok: false, why: 'قيمة غلط' }); return; }
       try {
         const [res] = await chrome.scripting.executeScript({ target: { tabId: sender.tab.id }, world: 'MAIN', args: [id, value], func: (elId, v) => {
           try {

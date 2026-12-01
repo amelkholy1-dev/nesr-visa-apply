@@ -27,7 +27,7 @@ assert.strictEqual(F.resolve({ visaNumber: '1306039381' }, { visaKind: '1' }, {}
 assert.strictEqual(F.resolve({}, { visaKind: '38', visaNumber: '1306039380' }, {}).mofa.DocumentNumber, '', 'العمل المؤقت مالوش مستند');
 assert.ok(!F.resolve({}, { visaKind: '1', visaNumber: '1306039380' }, {}).issues.some((x) => /رقم المستند/.test(x)));
 /* قيم تلقائية: الديانة الإسلام، إيميل المكتب، مدينة وافد القاهرة، ونوع تأشيرة وافد حسب إنجاز */
-{ const p = F.resolve({}, {}); assert.strictEqual(p.values.phone, '01070915081', 'الموبايل الفاضي ← رقم المكتب'); assert.strictEqual(F.resolve({ phone: '01001234567' }, {}).values.phone, '01001234567'); }
+{ const p = F.resolve({}, {}); assert.strictEqual(p.values.phone, '01070915081', 'الموبايل الفاضي ← رقم المكتب'); assert.strictEqual(p.values.boxNumber, '464', 'رقم الصندوق الفاضي ← 464'); assert.strictEqual(F.resolve({}, { boxNumber: '500' }).values.boxNumber, '500'); assert.strictEqual(F.resolve({ phone: '01001234567' }, {}).values.phone, '01001234567'); }
 { const r = F.resolve({ visaKind: '38' }, {}); assert.deepStrictEqual([r.values.religion, r.values.email, r.values.medCity, r.values.medVisa], ['1', 'nisrelkhaleeg2@gmail.com', 'القاهرة', 'wv']);
   assert.strictEqual(F.resolve({}, { visaKind: '13', medVisa: 'wv' }).values.medVisa, 'hu', 'وافد بيمشي ورا إنجاز');
   const o = F.resolve({ email: 'x@y.com', religion: '6', medCity: 'أسيوط' }, {}).values; assert.deepStrictEqual([o.email, o.religion, o.medCity], ['x@y.com', '6', 'أسيوط'], 'القيمة المكتوبة بتغلب'); }
