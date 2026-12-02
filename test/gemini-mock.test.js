@@ -4,7 +4,8 @@
 const assert = require('assert'); const http = require('http'); const os = require('os'); const path = require('path'); const fs = require('fs');
 let answer = null; let answer2 = null; let calls = 0; let busyPrimary = false; const models = [];
 const keysSeen = [];
-const mock = http.createServer((req, res) => { req.resume(); req.on('end', () => {
+let answerX = null; let extraCalls = 0;
+const mock = http.createServer((req, res) => { let raw = ''; req.on('data', (c) => { raw += c; }); req.on('end', () => {
   const key = String(req.headers['x-goog-api-key'] || ''); res.setHeader('Content-Type', 'application/json');
   if (key.startsWith('AIzaBAD')) { res.statusCode = 400; return res.end(JSON.stringify({ error: { message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT' } })); }
   if (req.method === 'GET') return res.end(JSON.stringify({ name: 'models/x' })); /* تجربة المفتاح */
@@ -14,7 +15,8 @@ const mock = http.createServer((req, res) => { req.resume(); req.on('end', () =>
   models.push((/models\/([^:]+):/.exec(req.url) || [])[1] || '');
   if (busyPrimary && /models\/gemini-2\.5-flash:generateContent/.test(req.url)) { res.statusCode = 503; return res.end(JSON.stringify({ error: { message: 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', status: 'UNAVAILABLE' } })); }
   if (!answer) { res.statusCode = 500; return res.end('{}'); }
-  calls++; const a = answer2 && calls > 1 ? answer2 : answer;
+  const isExtra = raw.includes('Look at this passport data page'); if (isExtra) extraCalls++;
+  calls++; const a = isExtra ? (answerX || { nationalId: '', issuePlace: '' }) : answer2 && calls > 1 ? answer2 : answer;
   res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(a) }] } }] }));
 }); });
 mock.listen(3198, async () => {
@@ -26,15 +28,26 @@ mock.listen(3198, async () => {
   cookie = lg.headers.get('set-cookie').split(';')[0];
   const call = async () => { const fd = new FormData(); fd.append('file', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), 'p.jpg'); const r = await fetch(base + '/api/people/ocr', { method: 'POST', headers: { Cookie: cookie }, body: fd }); return { status: r.status, j: await r.json() }; };
   try {
-    answer = { mrz1: 'P<EGYELSHAHAWY<<ATEF<FATHALLA<ABDELFATTAH<<L<L', mrz2: 'A454493650EGY8911012M3306231<<<<<<<<<K<<L<K<<', nameAr: 'عاطف فتح الله عبد الفتاح الشهاوي', birthPlaceEn: 'CAIRO', birthPlaceAr: 'القاهرة', issueDate: '2026-06-24', expiryDate: '2033-06-23', nationalId: '29001010100011' };
+    answer = { mrz1: 'P<EGYELSHAHAWY<<ATEF<FATHALLA<ABDELFATTAH<<L<L', mrz2: 'A454493650EGY8911012M3306231<<<<<<<<<K<<L<K<<', nameAr: 'عاطف فتح الله عبد الفتاح الشهاوي', birthPlaceEn: 'CAIRO', birthPlaceAr: 'القاهرة', issueDate: '2026-06-24', expiryDate: '2033-06-23', nationalId: '29001010100011', issuePlace: 'CAIRO' };
     let r = await call(); assert.strictEqual(r.status, 200, JSON.stringify(r.j));
     assert.strictEqual(r.j.mrzOk, true); assert.strictEqual(r.j.mrz.confidence, 'high');
     const s = r.j.mrz.suggest;
     assert.strictEqual(s.nameAr, 'عاطف فتح الله عبد الفتاح الشهاوي'); assert.strictEqual(s.birthPlace, 'القاهرة', 'مكان الميلاد بالعربي'); assert.strictEqual(s.issueDate, '2026-06-24'); assert.strictEqual(s.nationalId, '29001010100011');
     assert.strictEqual(s.nameEnFirst, 'ATEF'); assert.strictEqual(s.nameEnFamily, 'ELSHAHAWY'); assert.strictEqual(s.passportNo, 'A45449365'); assert.deepStrictEqual(r.j.mrz.guess, {});
     assert.strictEqual(r.j.mrz.retried, false, 'القراءة الأولى سليمة: مفيش قراءة تانية');
+    assert.strictEqual(r.j.mrz.suggest.issuePlace, 'CAIRO', 'مكان الإصدار'); assert.strictEqual(extraCalls, 0, 'الرقم القومي ومكان الإصدار اتقروا: مفيش قراءة زيادة');
+    /* الرقم القومي بأرقام عربي (٢٩٠…) بيتحوّل، ولو مكان الإصدار مش موجود بيتطلب في قراءة مركّزة */
+    extraCalls = 0; answerX = { nationalId: '', issuePlace: 'القاهرة' };
+    answer = { ...answer, nationalId: '٢٨٩١١٠١٢١٠٠٠١١', issuePlace: '' };
+    r = await call(); assert.strictEqual(r.j.mrz.suggest.nationalId, '28911012100011', 'أرقام عربي ← إنجليزي'); assert.strictEqual(extraCalls, 1, 'قراءة مركّزة لمكان الإصدار');
+    /* الرقم القومي ناقص في الأولى ← القراءة المركّزة بتجيبه */
+    extraCalls = 0; answerX = { nationalId: '28911012100011', issuePlace: 'GIZA' }; answer = { ...answer, nationalId: '2891101210001', issuePlace: '' };
+    r = await call(); assert.deepStrictEqual([r.j.mrz.suggest.nationalId, r.j.mrz.suggest.issuePlace, extraCalls], ['28911012100011', 'GIZA', 1], JSON.stringify(r.j.mrz.suggest));
+    /* الرقم القومي مختلف عن تاريخ الميلاد: تنبيه */
+    extraCalls = 0; answerX = null; answer = { ...answer, nationalId: '29001010100011', issuePlace: 'CAIRO' };
+    r = await call(); assert.ok(r.j.mrz.warnings.some((w) => /الرقم القومي/.test(w) && /مختلف/.test(w)), JSON.stringify(r.j.mrz.warnings)); answer = { ...answer, nationalId: '28911012100011' };
     /* أرقام التحقق ما طابقتش في القراءة الأولى (8 بدل 0 في الميلاد وB بدل 8): بيقرا MRZ تاني وياخد الأدق */
-    calls = 0; answer = { mrz1: 'P<EGYIBRAHIM<<ABDELAZIZ<FAROUK<ABDELAZIZ<<<', mrz2: 'A469302587EGY8504B10M3311259<<<<<<<<<<<<<<00', passportNo: 'A46930258', birthDate: '1985-04-01', nameAr: 'عبد العزيز فاروق عبد العزيز ابراهيم', birthPlaceEn: 'CAIRO', birthPlaceAr: '', issueDate: '2026-11-26', expiryDate: '2033-11-25', nationalId: '' };
+    calls = 0; answer = { mrz1: 'P<EGYIBRAHIM<<ABDELAZIZ<FAROUK<ABDELAZIZ<<<', mrz2: 'A469302587EGY8504B10M3311259<<<<<<<<<<<<<<00', passportNo: 'A46930258', birthDate: '1985-04-01', nameAr: 'عبد العزيز فاروق عبد العزيز ابراهيم', birthPlaceEn: 'CAIRO', birthPlaceAr: '', issueDate: '2026-11-26', expiryDate: '2033-11-25', nationalId: '28504010100011', issuePlace: 'CAIRO' };
     answer2 = { mrz1: 'P<EGYIBRAHIM<<ABDELAZIZ<FAROUK<ABDELAZIZ<<<<', mrz2: 'A469302587EGY8504010M3311259<<<<<<<<<<<<<<00' };
     r = await call(); assert.strictEqual(r.status, 200, JSON.stringify(r.j)); assert.strictEqual(calls, 2, 'قراءة تانية'); assert.strictEqual(r.j.mrz.retried, true);
     assert.strictEqual(r.j.mrz.confidence, 'high'); assert.strictEqual(r.j.mrz.suggest.birthDate, '1985-04-01'); assert.strictEqual(r.j.mrz.suggest.nameEnFirst, 'ABDELAZIZ');

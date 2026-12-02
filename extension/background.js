@@ -101,8 +101,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       try {
         await chrome.tabs.sendMessage(t.id, { kind: 'va-visainfo-doc', data: { ...msg.data, next: ctx.then === 'enjaz' } }); reply({ ok: true, next: ctx.then === 'enjaz' });
         if (ctx.inline && sender.tab) {
-          if (ctx.then === 'enjaz') { const emb = { 'السويس': '320', 'القاهرة': '302', 'الاسكندرية': '321', 'الإسكندرية': '321' }; const names = [...new Set(((msg.data && msg.data.rows) || []).map((r) => r.embassy).filter(Boolean))]; const code = names.length === 1 ? emb[names[0]] : '';
-            await store.set({ [key]: { ...ctx, phase: 'enjaz', stage: '', then: '', embassy: code || ctx.embassy || '' } }); await chrome.tabs.update(sender.tab.id, { url: VISAINFO_URL }); }
+          if (ctx.then === 'enjaz') { const emb = { 'السويس': '320', 'القاهرة': '302', 'الاسكندرية': '321', 'الإسكندرية': '321' }; const embCode = (t) => emb[t] || (/القاهر/.test(t) ? '302' : /السويس/.test(t) ? '320' : /سكندري/.test(t) ? '321' : ''); const names = [...new Set(((msg.data && msg.data.rows) || []).map((r) => embCode(String(r.embassy || '').trim())).filter(Boolean))]; const code = names.length === 1 ? names[0] : ''; /* جهة القدوم من المستند ← نفس الجهة في التفويض */
+            await store.set({ [key]: { ...ctx, phase: 'enjaz', stage: '', then: '', embassy: code || ctx.embassy || '', embDoc: code || '', embTry: '' } }); await chrome.tabs.update(sender.tab.id, { url: VISAINFO_URL }); }
           else { await store.remove('visainfoTab'); try { await chrome.tabs.remove(sender.tab.id); } catch (e) { /* اتقفل */ } }
         }
       }

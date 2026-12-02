@@ -49,13 +49,13 @@
     }
     draw(head() + who + `${(d.problems || []).length ? `<div class="card issues" style="margin-bottom:8px">${d.problems.map((x) => `<div>• ${e(x)}</div>`).join('')}</div>` : ''}
       ${d.error ? `<div class="card issues" style="margin-bottom:8px">${e(d.message || 'الكود غلط: اكتب الكود الجديد')}</div>` : ''}
-      <div class="card" style="background:var(--warn-bg)"><b>اكتب رمز الصورة (الكابتشا) ودوس بحث</b>
+      <div class="card" style="background:var(--warn-bg)"><b>اكتب رمز الصورة (الكابتشا) — بيدوّر لوحده أول ما تخلّص</b>
       <div class="row" style="margin-top:8px;align-items:center"><img id="apImg" src="${img}" alt="الكابتشا" style="height:46px;border:1px solid var(--line);border-radius:6px;background:#fff"><button class="btn small" id="apRefresh" type="button">صورة تانية</button>
       <input id="apIn" maxlength="8" dir="ltr" autocomplete="off" style="width:130px;padding:8px;font-size:20px;letter-spacing:3px"><button class="btn pri" id="apGo" type="button">بحث</button></div><div class="muted small" id="apMsg" style="margin-top:6px"></div></div>
       <div class="row" style="margin-top:10px"><button class="btn" id="apSkip">تخطّى الشخص ده</button><button class="btn danger" id="apStop">إلغاء</button></div>${logBox()}`);
     const inp = S.root.querySelector('#apIn'); inp.focus();
     const go = () => { const v = inp.value.trim(); if (!v) return NA.toast('اكتب رمز الصورة الأول', 'err'); S.root.querySelector('#apGo').disabled = true; S.root.querySelector('#apMsg').textContent = 'بيدوّر في المنصة…'; ctl('submit', v); S.timer = setTimeout(() => onCaptcha({ error: true, message: 'المنصة اتأخرت في الرد.' }), 45000); };
-    S.root.querySelector('#apGo').onclick = go; inp.onkeydown = (ev) => { if (ev.key === 'Enter') go(); };
+    S.root.querySelector('#apGo').onclick = go; inp.onkeydown = (ev) => { if (ev.key === 'Enter') go(); }; NA.autoCap(inp, go, d.capLen, null, S.root.querySelector('#apGo'));
     S.root.querySelector('#apRefresh').onclick = () => { S.root.querySelector('#apMsg').textContent = 'بنجيب صورة تانية…'; ctl('refresh'); };
     wire();
   }

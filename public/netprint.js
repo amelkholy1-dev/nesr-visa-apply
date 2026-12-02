@@ -60,6 +60,7 @@
       r.querySelector('#npGo').disabled = true; r.querySelector('#npM').textContent = 'بيدخل…'; logAdd('اتبعتت بيانات الدخول'); arm(60000);
     };
     r.querySelector('#npGo').onclick = go; [u, p, c].forEach((x) => { if (x) x.onkeydown = (ev) => { if (ev.key === 'Enter') go(); }; });
+    NA.autoCap(c, go, d.capLen, () => !!(u.value.trim() && p.value), r.querySelector('#npGo')); /* بيدخل لوحده أول ما تكمّل الكابتشا (لو اليوزر والباسورد مكتوبين) */
     const rf = r.querySelector('#npRef'); if (rf) rf.onclick = () => { r.querySelector('#npM').textContent = 'بنجيب صورة تانية…'; ctl('refresh'); };
     wire();
   }

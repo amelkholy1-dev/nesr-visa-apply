@@ -42,7 +42,7 @@
     if (problems.length) { await msg('manual', 'صفحة الدخول في المنصة شكلها مختلف (مش لاقي: ' + problems.join('، ') + '). دوس «افتح التبويب» وادخل بنفسك، وأنا هكمّل بعدها.'); return; }
     await sleep(600); /* الصفحة بتجيب صورة كابتشا جديدة أول ما تفتح: نستنى الجديدة */
     const image = capInput() ? await captchaImage() : '';
-    await send({ kind: 'net-login', data: { image, needCaptcha: !!capInput(), error: failed, message: failed ? (m || 'الدخول ما نجحش: راجع اليوزر والباسورد والكود') : '' } });
+    await send({ kind: 'net-login', data: { image, needCaptcha: !!capInput(), capLen: capInput() && capInput().maxLength > 0 && capInput().maxLength <= 10 ? capInput().maxLength : 0, error: failed, message: failed ? (m || 'الدخول ما نجحش: راجع اليوزر والباسورد والكود') : '' } });
     await status('صفحة الدخول جاهزة' + (failed ? ' (بعد محاولة فاشلة)' : ''));
   }
   try {
@@ -61,7 +61,7 @@
           const img = capImg(); const old = img ? img.src : ''; const rb = capRefresh();
           if (rb) rb.click(); else if (img) img.src = old.replace(/([?&])_r=\d+/, '') + (old.includes('?') ? '&' : '?') + '_r=' + Date.now();
           await waitFor(() => img && img.src !== old && img.complete && img.naturalWidth > 0, 8000);
-          await send({ kind: 'net-login', data: { image: await captchaImage(), needCaptcha: true, error: false, refreshed: true } }); reply({ ok: true });
+          await send({ kind: 'net-login', data: { image: await captchaImage(), needCaptcha: true, capLen: capInput() && capInput().maxLength > 0 && capInput().maxLength <= 10 ? capInput().maxLength : 0, error: false, refreshed: true } }); reply({ ok: true });
         })(); return true;
       }
     });

@@ -22,6 +22,7 @@
     b.innerHTML = html; return b;
   }
   const mark = (el) => { try { if (el) { el.style.outline = '3px solid #f2a31b'; el.style.outlineOffset = '2px'; } } catch (e) { /* مش مهم */ } };
+  const capLen = () => { const c = document.getElementById('Captcha'); const n = c ? Number(c.maxLength) : 0; return n > 0 && n <= 10 ? n : 0; };
   const captchaImage = async () => {
     const img = document.getElementById('imgCaptcha'); if (!img) return '';
     if (!(await waitFor(() => img.complete && img.naturalWidth > 0, 10000))) return '';
@@ -47,7 +48,7 @@
     const msg = failedBefore ? shownError() : '';
     bar('<div><b>🔎 ' + esc(ctx.name || '') + '</b> — اتكتبت البيانات، والكابتشا بتظهرلك في <b>صفحة النظام</b>: اكتبها هناك ودوس «بحث».</div>' + (problems.length ? '<ul style="margin:4px 18px;padding:0">' + problems.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''));
     const image = await captchaImage();
-    await send({ kind: 'appno-captcha', data: { image, error: failedBefore, problems, message: failedBefore ? (msg || 'الكود غلط أو البيانات مش مقبولة: اكتب الكود الجديد') : '' } });
+    await send({ kind: 'appno-captcha', data: { image, capLen: capLen(), error: failedBefore, problems, message: failedBefore ? (msg || 'الكود غلط أو البيانات مش مقبولة: اكتب الكود الجديد') : '' } });
   }
   /* أوامر من النظام عن طريق الوسيط: الكابتشا اللي كتبتها إنت وإجراء البحث، أو صورة تانية */
   try {
@@ -65,7 +66,7 @@
         (async () => {
           const img = document.getElementById('imgCaptcha'); const old = img ? img.src : ''; const rb = document.getElementById('btnRefreshCaptcha'); if (rb) rb.click();
           await waitFor(() => img && img.src !== old && img.complete && img.naturalWidth > 0, 8000);
-          const image = await captchaImage(); await send({ kind: 'appno-captcha', data: { image, error: false, refreshed: true } }); reply({ ok: true });
+          const image = await captchaImage(); await send({ kind: 'appno-captcha', data: { image, capLen: capLen(), error: false, refreshed: true } }); reply({ ok: true });
         })(); return true;
       }
     });

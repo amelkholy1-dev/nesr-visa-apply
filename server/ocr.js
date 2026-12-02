@@ -14,15 +14,25 @@ const PROMPT = `You are reading the data page of a passport (often Egyptian). Pr
 - birthPlaceAr: place of birth in Arabic as printed
 - issueDate: date of issue as YYYY-MM-DD (empty if unreadable)
 - expiryDate: date of expiry as YYYY-MM-DD (empty if unreadable)
-- nationalId: the 14-digit national number printed in the data page if present (digits only, empty if none)
+- issuePlace: place / issuing office of the passport in English as printed (labelled "Place of issue", "Issuing office" or "Authority", Arabic «جهة الإصدار» / «مكان الإصدار»). If it is printed only in Arabic, write its English name (e.g. «القاهرة» -> "CAIRO", «مصلحة الجوازات» -> "PASSPORTS DEPT."). Empty if none.
+- nationalId: the holder's 14-digit Egyptian national number («الرقم القومي» / "National No." / "Personal No."). It is printed on the data page (often near the name or under the photo) and sometimes inside MRZ line 2 (characters 29-42). It starts with 2 or 3 and digits 2-7 are the birth date (YYMMDD). Write it with Western digits 0-9 only (convert Arabic-Indic digits ٠١٢٣٤٥٦٧٨٩). Empty if not present.
 Do not guess characters you cannot read. No explanations, JSON only.`;
+
+const EXTRA_PROMPT = `Look at this passport data page (often Egyptian). Return ONLY JSON with:
+- nationalId: the 14-digit national number («الرقم القومي» / "National No." / "Personal No."), Western digits only (convert ٠١٢٣٤٥٦٧٨٩), starts with 2 or 3. Look carefully on the whole page, including near the name, under the photo and inside MRZ line 2. Empty if truly absent.
+- issuePlace: place / issuing office in English (translate from Arabic if needed, e.g. «القاهرة» -> "CAIRO"). Empty if absent.
+JSON only: {"nationalId": "...", "issuePlace": "..."}`;
 
 const MRZ_PROMPT = `Look ONLY at the two machine-readable lines (MRZ) at the bottom of this passport data page.
 Copy them character by character. Each line has exactly 44 characters; fillers are "<" (count them carefully).
 Be exact with look-alike characters: 0/O/D, 1/I/L, 2/Z, 5/S, 6/G, 8/B.
 Return ONLY JSON: {"mrz1": "...", "mrz2": "..."}`;
 
-const s = (v) => String(v == null ? '' : v).trim();
+const AR_DIGITS = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9', '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9' };
+const s = (v) => String(v == null ? '' : v).replace(/[٠-٩۰-۹]/g, (c) => AR_DIGITS[c]).trim();
+/* الرقم القومي: 14 رقم، أوله 2 أو 3 (القرن)، وبعده تاريخ ميلاد صحيح */
+const nidOf = (v) => { const d = s(v).replace(/\D/g, ''); return /^[23]\d{13}$/.test(d) && +d.slice(3, 5) >= 1 && +d.slice(3, 5) <= 12 && +d.slice(5, 7) >= 1 && +d.slice(5, 7) <= 31 ? d : ''; };
+const placeOf = (v) => s(v).toUpperCase().replace(/[^A-Z0-9 .,'\-/]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
 const isoOr = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(s(v)) ? s(v) : '');
 async function ask(prompt, buffer, mimeType) {
   if (!/^image\/(jpeg|png)$/.test(mimeType)) { const e = new Error('الصورة لازم JPG أو PNG'); e.status = 400; throw e; }
@@ -35,12 +45,13 @@ async function ask(prompt, buffer, mimeType) {
 
 async function readPassport(buffer, mimeType) {
   const o = await ask(PROMPT, buffer, mimeType);
-  const nid = s(o.nationalId).replace(/\D/g, '');
-  return { mrz1: s(o.mrz1), mrz2: s(o.mrz2), passportNo: s(o.passportNo).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12), birthDate: isoOr(o.birthDate),
+  return { mrz1: s(o.mrz1), mrz2: s(o.mrz2), issuePlace: placeOf(o.issuePlace), nationalIdRaw: s(o.nationalId).replace(/\D/g, '').slice(0, 20), passportNo: s(o.passportNo).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12), birthDate: isoOr(o.birthDate),
     nameAr: s(o.nameAr), nameEn: s(o.nameEn).toUpperCase().slice(0, 120), birthPlaceEn: s(o.birthPlaceEn), birthPlaceAr: s(o.birthPlaceAr),
-    issueDate: isoOr(o.issueDate), nationalId: /^\d{14}$/.test(nid) ? nid : '', expiryDate: isoOr(o.expiryDate) };
+    issueDate: isoOr(o.issueDate), nationalId: nidOf(o.nationalId), expiryDate: isoOr(o.expiryDate) };
 }
 /* قراءة تانية لسطري MRZ بس (بتتعمل لوحدها لو أرقام التحقق في الأولى ما طابقتش) */
 async function readMrz(buffer, mimeType) { const o = await ask(MRZ_PROMPT, buffer, mimeType); return { mrz1: s(o.mrz1), mrz2: s(o.mrz2) }; }
+/* قراءة مركّزة للرقم القومي ومكان الإصدار (بتتعمل لوحدها لو الأولى ما جابتهمش) */
+async function readExtra(buffer, mimeType) { const o = await ask(EXTRA_PROMPT, buffer, mimeType); return { nationalId: nidOf(o.nationalId), nationalIdRaw: s(o.nationalId).replace(/\D/g, '').slice(0, 20), issuePlace: placeOf(o.issuePlace) }; }
 
-module.exports = { readPassport, readMrz };
+module.exports = { readPassport, readMrz, readExtra, nidOf };

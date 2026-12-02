@@ -67,7 +67,7 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     const body = noF + cd(noF) + 'EGY' + dob + cd(dob) + 'M' + ex + cd(ex) + per + cd(per);
     const l2 = body + cd(body.slice(0, 10) + body.slice(13, 20) + body.slice(21, 43)); const l1 = 'P<EGYABOUELENIN<<BADR<KHALIL<BADR'.padEnd(44, '<');
     await page.fill('[data-k=nameAr]', 'بدر خليل بدر ابو العنين');
-    await page.fill('#mrz', l1 + '\n' + l2); await page.click('#mrzBtn'); await page.waitForSelector('#mrzMsg .pill');
+    await page.fill('#mrz', l1 + '\n' + l2); await page.click('#ocrLocal'); await page.waitForSelector('#mrzMsg .pill');
     assert.strictEqual(await page.inputValue('[data-k=passportNo]'), 'A42014007');
     assert.strictEqual(await page.inputValue('[data-k=nameEnFamily]'), 'ABOUELENIN');
     assert.strictEqual(await page.inputValue('[data-k=birthDate]'), '1983-01-01');
@@ -147,6 +147,11 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.waitForSelector('#capImg'); assert.ok((await page.evaluate(() => (window.__visaLog || []).join(' '))).includes('وصلت صورة الكابتشا'), 'السجل بيتحفظ في الذاكرة'); assert.strictEqual(await page.locator('#visaLog').count(), 0, 'السجل مش ظاهر على الشاشة'); await page.fill('#capIn', 'a1B2'); await page.click('#capGo');
     await page.waitForFunction(() => window.__ctl.length > 0);
     assert.deepStrictEqual(await page.evaluate(() => window.__ctl), [{ op: 'submit', captcha: 'a1B2' }], 'الكابتشا اللي كتبتها بتتبعت للإضافة');
+    await page.waitForTimeout(1500); assert.strictEqual(await page.evaluate(() => window.__ctl.length), 1, 'مفيش إرسال مرتين لما دسّت «بحث» بنفسك');
+    /* الكابتشا بتتبعت لوحدها أول ما الرمز يكمل (طوله من المنصة) */
+    await page.evaluate(() => { window.__ctl = []; window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_VISAINFO_CAPTCHA', data: { image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', step: 1, capLen: 6 } }, location.origin); });
+    await page.waitForFunction(() => document.getElementById('capIn') && !document.getElementById('capIn').value); await page.type('#capIn', 'x7K9pQ');
+    await page.waitForFunction(() => window.__ctl.length > 0, null, { timeout: 3000 }); assert.deepStrictEqual(await page.evaluate(() => window.__ctl), [{ op: 'submit', captcha: 'x7K9pQ' }], 'اتبعتت لوحدها');
     await page.evaluate(() => window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_VISAINFO_RESULT', data: { addressRaw: '0, 125322602, 0, 1', visaNumber: '1000000001', visaDate: '1447/09/25', sponsorName: 'شركة تجربة للنقل', unifiedNumber: '7000000001', embassyCode: '320', embassyName: 'السويس',
       jobs: [{ count: '8', job: 'سائق حافلة', nationality: 'مصر', embassy: 'السويس', remaining: '0' }, { count: '5', job: 'فني', nationality: 'مصر', embassy: 'القاهرة', remaining: '2' }],
       delegations: [{ number: '20000001', embassy: 'السويس', count: '8', job: 'سائق حافلة', agencyNumber: '30000001', agencyName: 'وكالة تجربة' }, { number: '20000002', embassy: 'القاهرة', count: '5', job: 'فني', agencyNumber: '30000001', agencyName: 'وكالة تجربة' }] } }, location.origin));

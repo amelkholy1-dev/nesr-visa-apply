@@ -25,10 +25,12 @@
     b.innerHTML = html; return b;
   }
   /* «لم يتم العثور…» ظاهرة في الصفحة (مش النصوص المخفية الثابتة) */
-  const notFoundText = () => { const el = [...document.querySelectorAll('.field-validation-error, .validation-summary-errors, .alert-danger, .modal.in .modal-body, .modal.show .modal-body, .note-danger, .text-danger')].find((x) => (x.offsetParent || x.getClientRects().length) && /لم\s*يتم\s*العثور|لا\s*توجد\s*(بيانات|نتائج)|غير\s*موجود/.test(x.textContent || '')); return el ? cut(el.textContent, 160) : ''; };
+  const notFoundText = () => { const el = [...document.querySelectorAll('.field-validation-error, .validation-summary-errors, .alert-danger, .modal.in .modal-body, .modal.show .modal-body, .note-danger, .text-danger')].find((x) => (x.offsetParent || x.getClientRects().length) && (/لم\s*يتم\s*العثور|لا\s*توجد\s*(بيانات|نتائج)|غير\s*موجود|التأكد\s*من\s*البيانات\s*المدخلة/.test(x.textContent || '') && !/رمز|الصورة|التحقق|captcha/i.test(x.textContent || ''))); return el ? cut(el.textContent, 160) : ''; };
   const mark = (el) => { try { if (el) { el.style.outline = '3px solid #f2a31b'; el.style.outlineOffset = '2px'; } } catch (e) { /* مش مهم */ } };
 
   /* صفحة البحث */
+  /* طول الكابتشا (من خانة المنصة): النظام بيدوس «بحث» لوحده أول ما تكتب العدد ده */
+  const capLen = () => { const c = document.getElementById('Captcha'); const n = c ? Number(c.maxLength) : 0; return n > 0 && n <= 10 ? n : 0; };
   const captchaImage = async () => {
     const img = document.getElementById('imgCaptcha'); if (!img) return '';
     if (!(await waitFor(() => img.complete && img.naturalWidth > 0, 10000))) return '';
@@ -47,7 +49,7 @@
       if (nf) { const next = ctx.then === 'enjaz'; await send({ kind: 'visainfo-captcha', data: { step: 2, only: ctx.mode === 'doc', image: '', error: true, empty: true, next, message: 'مستند التأشيرة: المنصة قالت «' + nf + '». ' + (next ? 'بنكمّل ببيانات التأشيرة والمهن…' : '') } }); if (next) await send({ kind: 'visainfo-next' }); return; } }
     bar('<div><b>🔎 ' + esc(ctx.name || 'ملف الضبط') + '</b> — مستند التأشيرة. اتكتبت الأرقام، والكابتشا بتظهرلك في <b>صفحة النظام</b>: اكتبها هناك ودوس «بحث».</div>' + (problems.length ? '<ul style="margin:4px 18px;padding:0">' + problems.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul>' : ''));
     const image = await captchaImage();
-    await send({ kind: 'visainfo-captcha', data: { step: 2, only: ctx.mode === 'doc', image, error: failedBefore, problems, message: failedBefore ? (norm(shown) || 'الكود غلط أو الرقم مش مقبول: اكتب الكود الجديد، أو دوس «تخطّي» لو الرقم مش رقم مستند') : '' } });
+    await send({ kind: 'visainfo-captcha', data: { step: 2, only: ctx.mode === 'doc', image, capLen: capLen(), error: failedBefore, problems, message: failedBefore ? (norm(shown) || 'الكود غلط أو الرقم مش مقبول: اكتب الكود الجديد، أو دوس «تخطّي» لو الرقم مش رقم مستند') : '' } });
   }
   /* جهة القدوم في «التفويض على تأشيرة»: القاهرة الأول، ولو مفيش بيانات السويس (طلب أحمد 01-12) */
   const EMB_ORDER = ['302', '320'];
@@ -58,9 +60,10 @@
     put('VisaNumber', ctx.visaNumber, 'رقم الصادر'); put('SponserID', ctx.unifiedNumber, 'الرقم الموحد (رقم السجل)');
     /* رجعنا من «بحث» والمنصة قالت مفيش نتيجة في القاهرة: نجرّب السويس بكابتشا جديدة */
     let switched = '';
-    if (ctx.inline && ctx.stage === 'submitted' && notFoundText()) { const nx = EMB_ORDER[EMB_ORDER.indexOf(ctx.embTry || EMB_ORDER[0]) + 1]; if (nx) { switched = ctx.embTry || EMB_ORDER[0]; ctx.embTry = nx; await send({ kind: 'visainfo-set', embTry: nx }); } }
+    if (ctx.inline && ctx.stage === 'submitted' && !ctx.embDoc && notFoundText()) { const nx = EMB_ORDER[EMB_ORDER.indexOf(ctx.embTry || EMB_ORDER[0]) + 1]; if (nx) { switched = ctx.embTry || EMB_ORDER[0]; ctx.embTry = nx; await send({ kind: 'visainfo-set', embTry: nx }); } }
     const em = document.getElementById('Embassy');
-    const wantEmb = ctx.embTry || EMB_ORDER[0];
+    /* المستند فتح وفيه جهة القدوم ← نفس الجهة (من غير تجربة تانية). المستند ما اشتغلش ← القاهرة وبعدها السويس */
+    const wantEmb = ctx.embDoc || ctx.embTry || EMB_ORDER[0];
     if (em && wantEmb) {
       const o = [...em.options].find((x) => String(x.value) === String(wantEmb));
       if (o) { em.value = o.value; fire(em); await sleep(300); if (String(em.value) !== String(o.value)) problems.push('جهة القدوم: اختارها بإيدك'); } else problems.push('جهة القدوم: مش لاقي الممثلية في القايمة — اختارها بإيدك');
@@ -68,7 +71,7 @@
     if (switched) {
       await send({ kind: 'visainfo-stage', stage: '' });
       const image = await captchaImage();
-      await send({ kind: 'visainfo-captcha', data: { step: 1, image, error: true, problems, message: 'مفيش بيانات في ' + EMB_AR[switched] + '، بندوّر في ' + EMB_AR[wantEmb] + ': اكتب الكود الجديد' } });
+      await send({ kind: 'visainfo-captcha', data: { step: 1, image, capLen: capLen(), error: true, problems, message: 'مفيش بيانات في ' + EMB_AR[switched] + '، بندوّر في ' + EMB_AR[wantEmb] + ': اكتب الكود الجديد' } });
       return;
     }
     const failedBefore = ctx.stage === 'submitted'; /* لو رجعنا لصفحة البحث بعد ما بعتنا: الكود غلط أو البيانات مش مقبولة */
@@ -79,9 +82,9 @@
     if (ctx.inline) {
       /* رجعنا من «بحث» والمنصة قالت مفيش نتيجة: نقول على طول (من غير كابتشا تانية) */
       const nf = failedBefore ? notFoundText() : '';
-      if (nf) { await send({ kind: 'visainfo-captcha', data: { step: 1, image: '', error: true, notFound: true, message: 'المنصة قالت «' + nf + '»: مفيش تأشيرة بالرقم ' + (ctx.visaNumber || '') + ' والرقم الموحد ' + (ctx.unifiedNumber || '') + ' في القاهرة ولا السويس. اتأكد من الرقمين.' } }); return; }
+      if (nf) { await send({ kind: 'visainfo-captcha', data: { step: 1, image: '', error: true, notFound: true, message: 'المنصة قالت «' + nf + '»: مفيش تأشيرة بالرقم ' + (ctx.visaNumber || '') + ' والرقم الموحد ' + (ctx.unifiedNumber || '') + (ctx.embDoc ? ' في ' + (EMB_AR[ctx.embDoc] || ctx.embDoc) + ' (جهة القدوم من المستند)' : ' في القاهرة ولا السويس') + '. اتأكد من الرقمين.' } }); return; }
       const image = await captchaImage();
-      await send({ kind: 'visainfo-captcha', data: { step: 1, image, error: failedBefore, problems, message: failedBefore ? (norm(shown) || 'الكود غلط أو البيانات مش مقبولة: اكتب الكود الجديد') : '' } });
+      await send({ kind: 'visainfo-captcha', data: { step: 1, image, capLen: capLen(), error: failedBefore, problems, message: failedBefore ? (norm(shown) || 'الكود غلط أو البيانات مش مقبولة: اكتب الكود الجديد') : '' } });
     }
   }
   /* بعد «بحث»: المنصة ساعات بترد بنافذة صغيرة على نفس الصفحة («لم يتم العثور على اي نتائج» أو كود غلط) من غير ما تفتح صفحة جديدة.
@@ -109,7 +112,7 @@
       const { ctx } = await send({ kind: 'get-visainfo-ctx' }); if (!ctx) return;
       await send({ kind: 'visainfo-stage', stage: '' });
       await send({ kind: 'visainfo-status', data: { text: 'المنصة ردّت على نفس الصفحة: ' + msg } });
-      const notFound = /لم\s*يتم\s*العثور|لا\s*توجد|غير\s*موجود/.test(msg);
+      const notFound = /لم\s*يتم\s*العثور|لا\s*توجد|غير\s*موجود|التأكد\s*من\s*البيانات\s*المدخلة/.test(msg) && !/رمز|الصورة|التحقق|captcha/i.test(msg);
       if (notFound && isHomeSearch()) {
         /* مستند التأشيرة مش موجود بالرقم ده: بنقول وبنكمّل ببيانات التأشيرة والمهن (الخطوة التانية) لو مطلوبة */
         const next = ctx.then === 'enjaz';
@@ -117,14 +120,14 @@
         if (next) await send({ kind: 'visainfo-next' });
         return;
       }
-      if (notFound && isEnjazSearch()) {
+      if (notFound && isEnjazSearch() && !ctx.embDoc) {
         /* مفيش في القاهرة: نجرّب السويس (بنغيّر جهة القدوم وبنجيب كابتشا جديدة تكتبها) */
         const cur = ctx.embTry || EMB_ORDER[0]; const nx = EMB_ORDER[EMB_ORDER.indexOf(cur) + 1]; const em = byId('Embassy');
         if (nx && em && [...em.options].some((o) => String(o.value) === nx)) {
           await send({ kind: 'visainfo-set', embTry: nx }); em.value = nx; fire(em); await sleep(300);
           const img = document.getElementById('imgCaptcha'); const old = img ? img.src : ''; const rb = document.getElementById('btnRefreshCaptcha'); if (rb) rb.click();
           await waitFor(() => img && img.src !== old && img.complete && img.naturalWidth > 0, 6000);
-          await send({ kind: 'visainfo-captcha', data: { step: 1, image: await captchaImage(), error: true, message: 'مفيش بيانات في ' + EMB_AR[cur] + '، بندوّر في ' + EMB_AR[nx] + ': اكتب الكود الجديد' } });
+          await send({ kind: 'visainfo-captcha', data: { step: 1, image: await captchaImage(), capLen: capLen(), error: true, message: 'مفيش بيانات في ' + EMB_AR[cur] + '، بندوّر في ' + EMB_AR[nx] + ': اكتب الكود الجديد' } });
           return;
         }
       }
@@ -132,7 +135,7 @@
       /* غالباً الكود غلط: صورة كابتشا جديدة */
       const img = document.getElementById('imgCaptcha'); const old = img ? img.src : ''; const rb = document.getElementById('btnRefreshCaptcha'); if (rb) rb.click();
       await waitFor(() => img && img.src !== old && img.complete && img.naturalWidth > 0, 6000);
-      await send({ kind: 'visainfo-captcha', data: { step: isHomeSearch() ? 2 : 1, only: ctx.mode === 'doc', image: await captchaImage(), error: true, message: msg || 'الكود غلط: اكتب الكود الجديد' } });
+      await send({ kind: 'visainfo-captcha', data: { step: isHomeSearch() ? 2 : 1, only: ctx.mode === 'doc', image: await captchaImage(), capLen: capLen(), error: true, message: msg || 'الكود غلط: اكتب الكود الجديد' } });
       return;
     }
   }
@@ -155,7 +158,7 @@
           const img = document.getElementById('imgCaptcha'); const old = img ? img.src : ''; const rb = document.getElementById('btnRefreshCaptcha'); if (rb) rb.click();
           await waitFor(() => img && img.src !== old && img.complete && img.naturalWidth > 0, 8000);
           const image = await captchaImage(); const { ctx } = await send({ kind: 'get-visainfo-ctx' });
-          await send({ kind: 'visainfo-captcha', data: { step: isHomeSearch() ? 2 : 1, only: !!(ctx && ctx.mode === 'doc'), image, error: false, refreshed: true } }); reply({ ok: true, ctx: !!ctx });
+          await send({ kind: 'visainfo-captcha', data: { step: isHomeSearch() ? 2 : 1, only: !!(ctx && ctx.mode === 'doc'), image, capLen: capLen(), error: false, refreshed: true } }); reply({ ok: true, ctx: !!ctx });
         })(); return true;
       }
     });
@@ -193,6 +196,7 @@
   const delRow = (x) => ({ number: cut(x.Delegationid, 20), embassy: cut(x.EmbassyDisplayText, 30), count: cut(x.Total, 6), job: cut(x.Job, 60), agencyNumber: cut(x.WkalaNumber, 20), agencyName: cut(x.Wkalaname, 80) });
   const labelValue = (label) => { for (const l of document.querySelectorAll('label.control-label')) { if (norm(l.textContent) === label) { const d = l.nextElementSibling; return d ? norm(d.textContent) : ''; } } return ''; };
   async function runResult() {
+    const { ctx: rctx } = await send({ kind: 'get-visainfo-ctx' }); const embDoc = (rctx && rctx.embDoc) || '';
     bar('<span>🔎 بقرا بيانات التأشيرة من النتيجة…</span>');
     const sel = document.getElementById('EmbassyID'); const opt = sel && sel.selectedOptions && sel.selectedOptions[0];
     const startCode = sel ? String(sel.value || '') : ''; const startName = opt ? cut(opt.textContent, 30) : '';
@@ -208,7 +212,7 @@
     /* الطريقة السريعة: نسأل المنصة على طول لكل ممثلية (الممثلية الحالية الأول، وبعدها السويس ثم القاهرة ثم الإسكندرية) */
     let viaApi = false; let apiCode = ''; const apiTried = []; let apiErr = '';
     try {
-      const order = ['302', '320', startCode, '321'].filter((c, i, a) => c && a.indexOf(c) === i); /* القاهرة الأول وبعدها السويس */
+      const order = [embDoc, '302', '320', startCode, '321'].filter((c, i, a) => c && a.indexOf(c) === i); /* جهة المستند الأول، وإلا القاهرة وبعدها السويس */
       for (const code of order) {
         const [js, ds] = await Promise.all([jt('/Enjaz/LoadVisaDetails', 'EmbassyId=' + encodeURIComponent(code)), byId('dvDelegationsInEmbassies') ? jt('/Enjaz/LoadEmbassyDelegations', 'EmbassyId=' + encodeURIComponent(code)) : Promise.resolve([])]);
         viaApi = true; const o = sel && [...sel.options].find((x) => String(x.value) === code); apiTried.push(o ? cut(o.textContent, 30) : (NAMES0[code] || code));

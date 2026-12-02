@@ -64,6 +64,20 @@
   }
   /* بحث «التفويض على تأشيرة» من جوه النظام: الإضافة بتفتح المنصة في تبويب مخفي وبتبعتلنا صورة الكابتشا، وإنت اللي بتكتبها هنا وتدوس بحث (مفيش أي حل تلقائي للكابتشا) */
   let capTimer = null;
+  /* الكابتشا: أول ما تكتب الرمز كامل (طوله من خانة المنصة، أو وقفة ثانية بعد 4 حروف) النظام بيدوس «بحث» لوحده */
+  NA.autoCap = (inp, go, len, ready, btn) => {
+    if (!inp) return; let t = null; const n = Number(len) || 0;
+    inp.addEventListener('input', () => {
+      clearTimeout(t); const v = inp.value.trim(); if (inp.dataset.sent === v) return;
+      const fire = () => { if (!inp.isConnected || inp.disabled || inp.value.trim() !== v || (ready && !ready())) return; inp.dataset.sent = v; go(); };
+      if (n && v.length >= n) return fire();
+      if (v.length >= 4) t = setTimeout(fire, 1200);
+    });
+    /* لو دسّت «بحث» أو Enter بنفسك: مفيش إرسال تاني لنفس الرمز */
+    const manual = () => { clearTimeout(t); inp.dataset.sent = inp.value.trim(); };
+    inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') manual(); });
+    if (btn) btn.addEventListener('click', manual);
+  };
   /* سجل الخطوات مش بيظهر على الشاشة: بيتحفظ في الذاكرة وبيظهر بس جوه رسالة المشاكل (تحت «تفاصيل») */
   const visaLogAdd = (t) => { (window.__visaLog = window.__visaLog || []).push(new Date().toLocaleTimeString('ar-EG', { hour12: false }) + ' — ' + t); };
   const visaReset = () => { window.__visaLog = []; window.__visaNoDoc = false; ['visaCapBox', 'visaInfoBox', 'visaDocBox'].forEach((id) => { const b = $('#' + id); if (b) b.innerHTML = ''; }); };
@@ -83,12 +97,12 @@
     }
     const step = d.step === 2 ? 2 : 1;
     visaLogAdd(img ? 'وصلت صورة الكابتشا (' + (d.only ? 'مستند التأشيرة' : 'الخطوة ' + step) + ')' : (d.message || 'مفيش صورة كابتشا'));
-    capCard(`<b>${d.only ? 'مستند التأشيرة: ' : step === 2 ? 'الخطوة 1 من 2 (مستند التأشيرة): ' : window.__visaNoDoc ? 'التفويض على تأشيرة: ' : 'الخطوة 2 من 2 (بيانات التأشيرة والمهن): '}اكتب رمز الصورة (الكابتشا) ودوس بحث</b>${d.error ? `<div class="pill bad" style="margin-inline-start:8px">${e(d.message || 'الكود غلط: اكتب الكود الجديد')}</div>` : ''}
+    capCard(`<b>${d.only ? 'مستند التأشيرة: ' : step === 2 ? 'الخطوة 1 من 2 (مستند التأشيرة): ' : window.__visaNoDoc ? 'التفويض على تأشيرة: ' : 'الخطوة 2 من 2 (بيانات التأشيرة والمهن): '}اكتب رمز الصورة (الكابتشا) — بيدوّر لوحده أول ما تخلّص</b>${d.error ? `<div class="pill bad" style="margin-inline-start:8px">${e(d.message || 'الكود غلط: اكتب الكود الجديد')}</div>` : ''}
       <div class="row" style="margin-top:8px;align-items:center"><img id="capImg" src="${img}" alt="الكابتشا" style="height:46px;border:1px solid var(--line);border-radius:6px;background:#fff"><button class="btn small" id="capRefresh" type="button">صورة تانية</button>
       <input id="capIn" maxlength="8" dir="ltr" autocomplete="off" inputmode="text" style="width:130px;padding:8px;font-size:20px;letter-spacing:3px"><button class="btn pri" id="capGo" type="button">بحث</button><button class="btn small" id="capCancel" type="button">${step === 2 ? 'تخطّي' : 'إلغاء'}</button></div><div class="muted small" id="capMsg" style="margin-top:4px"></div>`);
     const inp = $('#capIn'); inp.focus();
     const go = () => { const v = inp.value.trim(); if (!v) return toast('اكتب رمز الصورة الأول', 'err'); $('#capGo').disabled = true; $('#capMsg').textContent = 'بيدوّر في المنصة…'; visaCtl('submit', v); visaLogAdd('بعتّ الكابتشا للمنصة'); clearTimeout(capTimer); capTimer = setTimeout(() => onVisaCaptcha({ message: 'المنصة اتأخرت في الرد (أكتر من 25 ثانية). ممكن تكون بطيئة دلوقتي: دوس «جرّب تاني»، أو افتح تبويب المنصة وشوف إيه اللي ظاهر.' }), 25000); };
-    $('#capGo').onclick = go; inp.onkeydown = (ev) => { if (ev.key === 'Enter') go(); };
+    $('#capGo').onclick = go; inp.onkeydown = (ev) => { if (ev.key === 'Enter') go(); }; NA.autoCap(inp, go, d.capLen, null, $('#capGo'));
     $('#capRefresh').onclick = () => { $('#capMsg').textContent = 'بنجيب صورة تانية…'; visaCtl('refresh'); };
     $('#capCancel').onclick = () => { visaCtl('cancel'); const b = $('#visaCapBox'); if (b) b.innerHTML = ''; };
   }
@@ -446,9 +460,9 @@
           <div class="card"><h2>صورة الجواز وقراءة MRZ</h2><div class="row" style="align-items:flex-start">
             <div style="min-width:240px"><input type="file" id="pasF" accept="image/jpeg,image/png,application/pdf">
               <div class="small muted" style="margin-top:6px">${isNew ? 'اختار صورة الجواز (بتترفع أول ما تحفظ).' : 'صورة الجواز للتوثيق والقراءة (مش بتتبعت للمنصة).'}</div>
-              <div class="row" style="margin-top:6px"><button class="btn small pri" id="ocrLocal">قراءة MRZ من الصورة</button></div></div>
-            <div style="flex:1;min-width:280px"><label class="f">سطري MRZ (آخر سطرين في صفحة بيانات الجواز) — اتملوا لوحدهم من «قراءة MRZ من الصورة»، أو الصقهم هنا<textarea id="mrz" class="mrz" placeholder="P&lt;EGY....&#10;A12345678...."></textarea></label>
-              <div class="row" style="margin-top:6px"><button class="btn" id="mrzBtn">حلّل MRZ واملى البيانات</button><span id="mrzMsg" class="small"></span></div></div></div></div>
+              <div class="row" style="margin-top:6px"><button class="btn pri" id="ocrLocal">اقرا الجواز واملى البيانات</button></div></div>
+            <div style="flex:1;min-width:280px"><label class="f">سطري MRZ (آخر سطرين في صفحة بيانات الجواز) — بيتملوا لوحدهم بعد القراءة، أو الصقهم هنا قبل ما تدوس «اقرا الجواز»<textarea id="mrz" class="mrz" placeholder="P&lt;EGY....&#10;A12345678...."></textarea></label>
+              <div class="row" style="margin-top:6px"><span id="mrzMsg" class="small"></span></div></div></div></div>
           ${personFields}
           ${fieldsCard('بيانات إضافية', bothFields.filter((f) => tabOfK(f.k) === 'personal'), 'بتتورّث من الدفعة. اكتب هنا بس لو الشخص ده مختلف.')}
           <div class="card"><h2>الصورة الشخصية (لازم أقل من 1 ميجا)</h2><div class="row" style="align-items:flex-start">
@@ -523,31 +537,46 @@
         if (!isNew && person.hasPassport) { const src = await fetch(`/api/people/${id}/file/passport`, { credentials: 'same-origin' }); if (src.ok) return src.blob(); }
         return null;
       };
-      /* قراءة MRZ من الصورة جوه المتصفح */
-      const runLocalOcr = async () => {
-        const btn = $('#ocrLocal'), msg = $('#mrzMsg');
-        try {
-          const blob = await passportBlob(); if (!blob) return toast('اختار صورة الجواز الأول', 'err');
-          btn.disabled = true; msg.textContent = 'بيجهّز محرك القراءة (أول مرة بياخد دقيقة)…';
-          const texts = await window.MrzOcr.read(blob, (m) => { if (m.status === 'recognizing text' && typeof m.progress === 'number') msg.textContent = 'بيقرا… ' + Math.round(m.progress * 100) + '%'; else if (m.status === 'reading') msg.textContent = 'بيقرا الصورة…'; });
-          let best = null; const rank = { high: 3, medium: 2, low: 1 };
-          for (const t of texts) { try { const r = await api('POST', '/people/mrz', { text: t }); if (!best || rank[r.confidence] > rank[best.confidence]) best = r; if (r.confidence === 'high') break; } catch (er) { /* القصّة دي ما فيهاش MRZ */ } }
-          if (!best) { msg.textContent = ''; return toast('ما قدرتش أقرا MRZ من الصورة. جرّب صورة أوضح (مسطّحة وإضاءة كويسة) أو الصق السطرين.', 'err'); }
-          applyMrz(best, 'من الصورة — ');
-        } catch (er) { fail(er); msg.textContent = ''; } finally { btn.disabled = false; }
+      /* زرار واحد «اقرا الجواز واملى البيانات»: Gemini (كل البيانات) + قراءة MRZ المحلية + السطرين الملصوقين (لو فيه) شغّالين مع بعض،
+         وبناخد أدق MRZ (أرقام التحقق) والباقي (الاسم العربي، مكان الميلاد، الإصدار، الرقم القومي، مكان الإصدار) من Gemini */
+      const RANK = { high: 3, medium: 2, low: 1 };
+      const localMrz = async (blob, msg) => {
+        const texts = await window.MrzOcr.read(blob, (m) => { if (m.status === 'recognizing text' && typeof m.progress === 'number') msg.dataset.local = Math.round(m.progress * 100) + '%'; });
+        let best = null;
+        for (const t of texts) { try { const r = await api('POST', '/people/mrz', { text: t }); if (!best || RANK[r.confidence] > RANK[best.confidence]) best = r; if (r.confidence === 'high') break; } catch (er) { /* القصّة دي ما فيهاش MRZ */ } }
+        return best;
       };
-      /* لو Gemini متفعّل: بيقرا كل حاجة (MRZ + الاسم العربي + مكان الميلاد + الإصدار)، ولو فشل أو الدقة مش عالية بنكمّل بالقراءة المحلية */
+      const MRZ_KEYS = ['passportNo', 'birthDate', 'expiryDate', 'sex', 'nameEnFirst', 'nameEnFather', 'nameEnGrand', 'nameEnFamily'];
+      const mergeReads = (gem, mrzBest) => {
+        if (!mrzBest) return gem;
+        if (!gem) return mrzBest;
+        const sug = { ...(gem.suggest || {}) }; MRZ_KEYS.forEach((k) => { if (mrzBest.suggest[k]) sug[k] = mrzBest.suggest[k]; });
+        if (!sug.nationalId && mrzBest.suggest.nationalId) sug.nationalId = mrzBest.suggest.nationalId;
+        const warns = [...new Set([...(mrzBest.warnings || []), ...(gem.warnings || []).filter((w) => !/MRZ|رقم الجواز المطبوع|تاريخ الميلاد المطبوع|تاريخ الانتهاء المطبوع/.test(w) || RANK[mrzBest.confidence] < 3)])];
+        return { ...mrzBest, suggest: sug, guess: gem.suggest && gem.suggest.issueDate ? {} : (mrzBest.guess || gem.guess || {}), warnings: warns };
+      };
+      let reading = false;
       const runRead = async () => {
-        if (!meta.ocr) return runLocalOcr();
-        const btn = $('#ocrLocal'), msg = $('#mrzMsg');
+        if (reading) return; const btn = $('#ocrLocal'), msg = $('#mrzMsg'); const pasted = $('#mrz').value.trim();
+        let blob = null; try { blob = await passportBlob(); } catch (er) { /* مفيش صورة */ }
+        if (!blob && !pasted) return toast('اختار صورة الجواز (أو الصق سطري MRZ) الأول', 'err');
+        reading = true; btn.disabled = true; msg.textContent = blob ? (meta.ocr ? 'بيقرا الجواز (Gemini + MRZ مع بعض)…' : 'بيقرا سطري MRZ من الصورة (أول مرة بياخد دقيقة)…') : 'بيحلّل السطرين…';
         try {
-          const blob = await passportBlob(); if (!blob) return toast('اختار صورة الجواز الأول', 'err');
-          btn.disabled = true; msg.textContent = 'بيقرا الجواز بالذكاء الاصطناعي…';
-          const fd = new FormData(); fd.append('file', blob, 'p.jpg');
-          const r = await api('POST', '/people/ocr', fd);
-          applyMrz(r.mrz, 'Gemini — ');
-          if (!r.mrzOk || r.mrz.confidence !== 'high') { msg.textContent += ' — بكمّل بالقراءة المحلية للـ MRZ…'; btn.disabled = false; await runLocalOcr(); }
-        } catch (er) { btn.disabled = false; toast('قراءة Gemini فشلت (' + er.message + ') — بجرّب القراءة المحلية', 'err'); await runLocalOcr(); } finally { btn.disabled = false; }
+          const pPaste = pasted ? api('POST', '/people/mrz', { text: pasted }).catch(() => null) : Promise.resolve(null);
+          const pGem = blob && meta.ocr ? (async () => { const fd = new FormData(); fd.append('file', blob, 'p.jpg'); const r = await api('POST', '/people/ocr', fd); return r.mrz ? { ...r.mrz, _ok: r.mrzOk } : null; })().catch((er) => { toast('Gemini: ' + er.message + ' — بكمّل بقراءة MRZ', 'err'); return null; }) : Promise.resolve(null);
+          const pLocal = blob ? localMrz(blob, msg).catch(() => null) : Promise.resolve(null);
+          const [paste, gem] = await Promise.all([pPaste, pGem]);
+          const gemMrz = gem && gem._ok ? gem : null;
+          let best = [paste, gemMrz].filter(Boolean).sort((x, y) => RANK[y.confidence] - RANK[x.confidence])[0] || null;
+          /* لو Gemini أو السطرين الملصوقين أرقامهم سليمة 100% مش بنستنى القراءة المحلية */
+          if (!best || best.confidence !== 'high') {
+            if (blob) msg.textContent = 'بيأكّد سطري MRZ من الصورة…';
+            const loc = await pLocal; if (loc && (!best || RANK[loc.confidence] > RANK[best.confidence])) best = loc;
+          }
+          const out = mergeReads(gem, best);
+          if (!out) { msg.textContent = ''; return toast('ما قدرتش أقرا الجواز. جرّب صورة أوضح (مسطّحة وإضاءة كويسة) أو الصق سطري MRZ.', 'err'); }
+          applyMrz(out, gem && best && best !== gemMrz ? 'Gemini + MRZ — ' : gem ? 'Gemini — ' : blob ? 'من الصورة — ' : '');
+        } catch (er) { fail(er); msg.textContent = ''; } finally { reading = false; btn.disabled = false; }
       };
       $('#ocrLocal').onclick = runRead;
       const mrzFromBlob = async (blob) => {
@@ -575,12 +604,6 @@
       const np = $('#netPrint'); if (np) np.onclick = () => NA.netPrint(person.appNumber, data.nameAr, id);
       const af = $('#appNoFetch'); if (af) af.onclick = () => NA.appno.start([String(id)], { onDone: (n) => { if (n) pagePerson(id); } });
 
-      $('#mrzBtn').onclick = async () => {
-        try {
-          if (!$('#mrz').value.trim()) return runRead();
-          applyMrz(await api('POST', '/people/mrz', { text: $('#mrz').value }));
-        } catch (er) { fail(er); }
-      };
       const pas = $('#pasF'); if (pas) pas.onchange = async () => {
         try {
           const f = await compress(pas.files[0], 3.5 * 1048576, 2200);

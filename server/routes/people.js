@@ -419,20 +419,31 @@ router.post('/ocr', upload.single('file'), async (req, res) => {
     const r = await ocr.readPassport(req.file.buffer, req.file.mimetype);
     let m = mrz.parseMrzText([r.mrz1, r.mrz2].filter(Boolean).join('\n'));
     let retried = false;
-    /* أرقام التحقق ما طابقتش (أو السطرين مقريوش صح): قراءة تانية لـ MRZ بس، وناخد الأدق */
-    if ((r.mrz1 || r.mrz2) && (!m || m.confidence !== 'high')) {
-      try {
-        const r2 = await ocr.readMrz(req.file.buffer, req.file.mimetype); retried = true;
-        const m2 = mrz.parseMrzText([r2.mrz1, r2.mrz2].filter(Boolean).join('\n'));
-        if (m2 && (!m || RANK[m2.confidence] > RANK[m.confidence])) { m = m2; r.mrz1 = r2.mrz1; r.mrz2 = r2.mrz2; }
-      } catch (e) { /* القراءة الأولى تكفي */ }
+    /* قراءات تانية بتتعمل مع بعض (لو محتاجينها): MRZ لوحده لو أرقام التحقق ما طابقتش، والرقم القومي/مكان الإصدار لو ما اتقروش */
+    const needMrz = (r.mrz1 || r.mrz2) && (!m || m.confidence !== 'high');
+    const mrzNid = m && /^\d{14}$/.test(m.personalNumber || '') ? m.personalNumber : '';
+    const isEgy = !!m && (m.nationality === 'EGY' || m.country === 'EGY');
+    const needExtra = isEgy && ((!r.nationalId && !mrzNid) || !r.issuePlace);
+    const [r2, rx] = await Promise.all([
+      needMrz ? ocr.readMrz(req.file.buffer, req.file.mimetype).catch(() => null) : null,
+      needExtra ? ocr.readExtra(req.file.buffer, req.file.mimetype).catch(() => null) : null
+    ]);
+    if (r2) {
+      retried = true; const m2 = mrz.parseMrzText([r2.mrz1, r2.mrz2].filter(Boolean).join('\n'));
+      if (m2 && (!m || RANK[m2.confidence] > RANK[m.confidence])) { m = m2; r.mrz1 = r2.mrz1; r.mrz2 = r2.mrz2; }
     }
+    if (rx) { if (!r.nationalId && rx.nationalId) r.nationalId = rx.nationalId; if (!r.issuePlace && rx.issuePlace) r.issuePlace = rx.issuePlace; if (!r.nationalIdRaw && rx.nationalIdRaw) r.nationalIdRaw = rx.nationalIdRaw; }
     const extra = {};
     if (r.nameAr) extra.nameAr = names.norm(r.nameAr);
     if (r.birthPlaceEn || r.birthPlaceAr) extra.birthPlace = String(r.birthPlaceAr || F.placeAr(r.birthPlaceEn)).slice(0, 20); /* بالعربي زي ما المنصة عايزة */
     if (r.issueDate) extra.issueDate = r.issueDate;
     if (r.nationalId) extra.nationalId = r.nationalId;
+    if (r.issuePlace) extra.issuePlace = r.issuePlace;
     const warn = [];
+    { const nid = r.nationalId || mrzNid;
+      if (!nid && r.nationalIdRaw) warn.push('الرقم القومي اتقرا ناقص أو غلط (' + r.nationalIdRaw + '): اكتبه من الصورة');
+      else if (!nid && isEgy) warn.push('الرقم القومي مش ظاهر في الصورة: اكتبه بإيدك');
+      if (nid && m && m.birthDate && nid.slice(1, 7) !== m.birthDate.slice(2, 4) + m.birthDate.slice(5, 7) + m.birthDate.slice(8, 10)) warn.push('الرقم القومي (' + nid + ') تاريخ الميلاد اللي جواه مختلف عن الجواز: راجعه'); }
     if (m && r.expiryDate && m.expiryDate && r.expiryDate !== m.expiryDate) warn.push('تاريخ الانتهاء المطبوع مختلف عن اللي في MRZ: راجعه');
     if (m && r.birthDate && m.birthDate && r.birthDate !== m.birthDate) warn.push('تاريخ الميلاد المطبوع مختلف عن اللي في MRZ: راجعه');
     if (m && r.passportNo && m.passportNumber && r.passportNo !== m.passportNumber) warn.push('رقم الجواز المطبوع (' + r.passportNo + ') مختلف عن اللي في MRZ (' + m.passportNumber + '): راجعه');
