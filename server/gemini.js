@@ -121,7 +121,7 @@ async function overview() {
   return { model: c.model, defaultModel: DEFAULT_MODEL, paidLast: c.paidLast, keys, pacificDay: pacificDay() };
 }
 async function addKey({ label, key, paid }) {
-  const k = String(key || '').trim(); if (!/^[A-Za-z0-9_\-]{20,120}$/.test(k)) { const e = new Error('المفتاح شكله مش صح (بيبدأ عادة بـ AIza وطوله حوالي 39 حرف)'); e.status = 400; throw e; }
+  const k = String(key || '').replace(/\s+/g, '').replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY=/i, ''); if (!/^[A-Za-z0-9_\-.]{20,200}$/.test(k)) { const e = new Error('ده مش شكل مفتاح Gemini (المفتاح بيبدأ عادة بـ AIza). غالباً المتصفح حط كلمة سر الدخول في الخانة لوحده: امسحها والصق المفتاح من AI Studio.'); e.status = 400; throw e; }
   const c = await loadConf(); if (c.keys.length >= 20) { const e = new Error('أقصى حاجة 20 مفتاح'); e.status = 400; throw e; }
   if (c.keys.some((x) => dec(x.enc) === k)) { const e = new Error('المفتاح ده متضاف قبل كده'); e.status = 409; throw e; }
   const id = 'k' + Date.now().toString(36) + crypto.randomBytes(2).toString('hex');

@@ -47,8 +47,8 @@
           <div class="small muted" style="margin-top:6px">النظام بيجرّب المفاتيح بالترتيب ده. لو مفتاح خلصت الكوتة بتاعته بيستريّح وبيكمّل باللي بعده لوحده. «النهارده» = عدد القرايات من نص الليل بتوقيت أمريكا (وقت تجديد الكوتة اليومية)، ودي حوالي 10 أو 11 الصبح بتوقيت مصر.</div>`
           : '<div class="card issues" style="padding:10px 14px">مفيش مفتاح لسه: القراءة التلقائية مقفولة. ضيف مفتاح تحت.</div>'}
         <h3 style="margin:16px 0 8px">إضافة مفتاح</h3>
-        <div class="row" style="align-items:end;flex-wrap:wrap;gap:10px"><label class="f" style="width:200px">اسم يفكّرك بيه<input id="gkLabel" placeholder="مثلاً: جيميل المكتب"></label>
-          <label class="f" style="flex:1;min-width:260px">المفتاح (API key)<input id="gkKey" type="password" dir="ltr" autocomplete="off" placeholder="AIza..."></label>
+        <div class="row" style="align-items:end;flex-wrap:wrap;gap:10px"><label class="f" style="width:200px">اسم يفكّرك بيه<input id="gkLabel" name="gk-label" autocomplete="off" placeholder="مثلاً: جيميل المكتب"></label>
+          <label class="f" style="flex:1;min-width:260px">المفتاح (API key)<input id="gkKey" name="gk-api-key" type="text" dir="ltr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" style="-webkit-text-security:disc" placeholder="AIza..."></label>
           <label style="display:flex;gap:6px;align-items:center;padding-bottom:10px;font-weight:700"><input type="checkbox" id="gkPaid"> مدفوع</label>
           <button class="btn green" id="gkAdd" type="button">إضافة وتجربة</button></div>
         <div class="row" style="margin-top:14px;align-items:end;flex-wrap:wrap;gap:10px"><label class="f" style="width:260px">الموديل<input id="gkModel" dir="ltr" list="gkModels" value="${e(d.model)}"><datalist id="gkModels"><option value="gemini-2.5-flash"><option value="gemini-2.5-flash-lite"><option value="gemini-2.5-pro"></datalist></label>
@@ -60,7 +60,7 @@
       </div>`;
       const act = async (fn, okMsg) => { try { const r = await fn(); draw(r, r.test || (okMsg ? { ok: true, message: okMsg } : null)); } catch (er) { fail(er); } };
       box.querySelector('#gkAdd').onclick = () => {
-        const key = box.querySelector('#gkKey').value.trim(); if (!key) return toast('الصق المفتاح الأول', 'err');
+        const key = box.querySelector('#gkKey').value.replace(/\s+/g, '').replace(/^["']|["']$/g, '').replace(/^GEMINI_API_KEY=/i, ''); if (!key) return toast('الصق المفتاح الأول', 'err');
         act(() => api('POST', '/settings/gemini/keys', { label: box.querySelector('#gkLabel').value, key, paid: box.querySelector('#gkPaid').checked }));
       };
       box.querySelector('#gkSave').onclick = () => act(() => api('PUT', '/settings/gemini', { model: box.querySelector('#gkModel').value, paidLast: box.querySelector('#gkPaidLast').checked }), 'اتحفظ');
