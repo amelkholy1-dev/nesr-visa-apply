@@ -2,7 +2,7 @@
 /* اختبار مسار Gemini بخدمة وهمية (مش بنكلّم Google): بيتأكد إن الاسم العربي ومكان الميلاد والإصدار والـ MRZ بيرجعوا صح،
    وإن MRZ اللي فيه خرابيش آخر السطر بيعدّي، وإن الخدمة لو فشلت الرد بيبقى خطأ مفهوم. */
 const assert = require('assert'); const http = require('http'); const os = require('os'); const path = require('path'); const fs = require('fs');
-let answer = null; let answer2 = null; let calls = 0;
+let answer = null; let answer2 = null; let calls = 0; let busyPrimary = false; const models = [];
 const keysSeen = [];
 const mock = http.createServer((req, res) => { req.resume(); req.on('end', () => {
   const key = String(req.headers['x-goog-api-key'] || ''); res.setHeader('Content-Type', 'application/json');
@@ -11,12 +11,14 @@ const mock = http.createServer((req, res) => { req.resume(); req.on('end', () =>
   keysSeen.push(key);
   if (key.startsWith('AIzaDAY')) { res.statusCode = 429; return res.end(JSON.stringify({ error: { message: 'Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, quota id: GenerateRequestsPerDayPerProjectPerModel-FreeTier', status: 'RESOURCE_EXHAUSTED' } })); }
   if (key.startsWith('AIzaMIN')) { res.statusCode = 429; return res.end(JSON.stringify({ error: { message: 'Quota exceeded, quota id: GenerateRequestsPerMinutePerProjectPerModel-FreeTier', status: 'RESOURCE_EXHAUSTED' } })); }
+  models.push((/models\/([^:]+):/.exec(req.url) || [])[1] || '');
+  if (busyPrimary && /models\/gemini-2\.5-flash:generateContent/.test(req.url)) { res.statusCode = 503; return res.end(JSON.stringify({ error: { message: 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', status: 'UNAVAILABLE' } })); }
   if (!answer) { res.statusCode = 500; return res.end('{}'); }
   calls++; const a = answer2 && calls > 1 ? answer2 : answer;
   res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(a) }] } }] }));
 }); });
 mock.listen(3198, async () => {
-  Object.assign(process.env, { DB_HOST: '127.0.0.1', DB_NAME: process.env.TEST_DB_NAME || 'va1', DB_USER: process.env.TEST_DB_USER || 'u', DB_PASSWORD: process.env.TEST_DB_PASSWORD || 'p', AUTH_SECRET: 'g-secret-g-secret-g-secret', ADMIN_USER: 'admin', ADMIN_PASSWORD: 'Admin#12345', PORT: '3196', GEMINI_API_KEY: 'x', GEMINI_BASE_URL: 'http://127.0.0.1:3198', VISA_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'va-g-')) });
+  Object.assign(process.env, { DB_HOST: '127.0.0.1', DB_NAME: process.env.TEST_DB_NAME || 'va1', DB_USER: process.env.TEST_DB_USER || 'u', DB_PASSWORD: process.env.TEST_DB_PASSWORD || 'p', AUTH_SECRET: 'g-secret-g-secret-g-secret', ADMIN_USER: 'admin', ADMIN_PASSWORD: 'Admin#12345', PORT: '3196', GEMINI_API_KEY: 'x', GEMINI_BASE_URL: 'http://127.0.0.1:3198', GEMINI_RETRY_MS: '50', GEMINI_MODEL: 'gemini-2.5-flash', VISA_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'va-g-')) });
   const { server } = require('../server/server');
   const base = 'http://127.0.0.1:3196'; let cookie = '';
   for (let i = 0; i < 60; i++) { try { const j = await (await fetch(base + '/api/health')).json(); if (j.db && j.db.ready) break; } catch (e) { /* لسه */ } await new Promise((r) => setTimeout(r, 500)); }
@@ -44,7 +46,10 @@ mock.listen(3198, async () => {
     answer = { mrz1: '', mrz2: '', nameAr: 'أحمد علي', birthPlaceEn: '', birthPlaceAr: 'الجيزة', issueDate: '', expiryDate: '' };
     r = await call(); assert.strictEqual(r.status, 200); assert.strictEqual(r.j.mrzOk, false); assert.strictEqual(r.j.mrz.suggest.nameAr, 'أحمد علي'); assert.strictEqual(r.j.mrz.suggest.birthPlace, 'الجيزة');
     /* الخدمة وقعت */
-    answer = null; r = await call(); assert.strictEqual(r.status, 502);
+    /* الموديل الأساسي زحمة (503): بيروح للموديل الاحتياطي لوحده */
+    busyPrimary = true; models.length = 0; answer = { mrz1: '', mrz2: '', nameAr: 'زحمة', birthPlaceEn: '', birthPlaceAr: '', issueDate: '', expiryDate: '' };
+    r = await call(); assert.strictEqual(r.status, 200, JSON.stringify(r.j)); assert.strictEqual(r.j.mrz.suggest.nameAr, 'زحمة'); assert.deepStrictEqual(models, ['gemini-2.5-flash', 'gemini-2.5-flash-lite'], JSON.stringify(models)); busyPrimary = false;
+    answer = null; r = await call(); assert.strictEqual(r.status, 503, 'الخدمة وقعت: زحمة'); assert.ok(/زحمة/.test(r.j.error), r.j.error);
     /* مفاتيح من «الإعدادات»: المجاني الأول، ولو خلصت كوتته (429 يومي) بيستريّح والمدفوع بيكمّل لوحده */
     const sapi = async (m, u, b) => { const r = await fetch(base + '/api' + u, { method: m, headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, j: await r.json(), text: JSON.stringify(await Promise.resolve(null)) }; };
     const DAY = 'AIzaDAYxxxxxxxxxxxxxxxxxxxxxxxxxxxxx01', PAID = 'AIzaPAIDxxxxxxxxxxxxxxxxxxxxxxxxxxxx2', BAD = 'AIzaBADxxxxxxxxxxxxxxxxxxxxxxxxxxxxx03', MIN = 'AIzaMINxxxxxxxxxxxxxxxxxxxxxxxxxxxxx04';

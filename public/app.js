@@ -833,7 +833,7 @@
     ['layers', 'التأشيرات', null, null, [['#/profiles', 'دفعات التأشيرات', 'people.view'], ['#/templates', 'ضبط النموذج', 'profiles.edit']]],
     ['wallet', 'الخزينة', null, null, [['#/treasury', 'المحافظ', 'payments.view'], ['#/treasury/log', 'سجل المعاملات', 'payments.view'], ['#/treasury/dues', 'مستحقات العملاء', 'payments.view']]],
     ['chart', 'المتابعة', null, null, [['#/reports', 'التقارير', 'stats.view'], ['#/activity', 'سجل النشاط', 'activity.view']]],
-    ['shield', 'الإدارة', null, null, [['#/users', 'المستخدمين والصلاحيات', 'users.manage'], ['#/settings', 'الإعدادات', 'users.manage'], ['#/extension', 'إضافة Chrome', null]]]
+    ['shield', 'الإدارة', null, null, [['#/users', 'المستخدمين والصلاحيات', 'users.manage'], ['#/settings', 'الإعدادات', 'users.manage'], ['#/gemini', 'مفاتيح قراءة الجواز (Gemini)', 'users.manage'], ['#/extension', 'إضافة Chrome', null]]]
   ];
   const navOpen = (() => { try { return JSON.parse(localStorage.getItem('navOpen') || '{}'); } catch (x) { return {}; } })();
   const isOn = (href, h) => (href === '#/' ? (h === '#/' || h === '') : href === '#/treasury' ? (h === '#/treasury') : h === href || h.startsWith(href + '/') || h.startsWith(href + '?'));
@@ -876,6 +876,7 @@
       else if (h.startsWith('#/treasury')) await NA.pages.treasury((h.split('/')[2] || 'wallets').split('?')[0]);
       else if (h.startsWith('#/accounts')) { location.hash = '#/treasury/dues'; return; }
       else if (h.startsWith('#/settings')) await NA.pages.settings();
+      else if (h.startsWith('#/gemini')) { view.innerHTML = '<div id="gemBox"></div>'; NA.geminiCard($('#gemBox')); }
       else if (h.startsWith('#/users')) await NA.pages.users();
       else if (h.startsWith('#/extension')) await pageExtension();
       else if (h === '#/login') { location.hash = '#/'; }

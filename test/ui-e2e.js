@@ -249,6 +249,7 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     await page.check('#archOnly'); await page.waitForFunction(() => document.querySelector('#rows').textContent.includes('بدر خليل')); await page.uncheck('#archOnly');
     await page.goto(base + '#/profiles'); await page.waitForSelector('details.fold'); await page.click('details.fold summary'); await page.locator('details.fold .arch').first().click(); await page.waitForFunction(() => !document.querySelector('details.fold'));
     /* الإعدادات: معالجة الصورة (خلفية بيضاء + إزالة تشويش) */
+    await page.goto(base + '#/gemini'); await page.waitForFunction(() => /قراءة صورة الجواز تلقائي/.test(document.body.innerText)); assert.ok(await page.locator('a[href="#/gemini"]').count() >= 1, 'مفاتيح Gemini في القايمة');
     await page.goto(base + '#/settings'); await page.waitForSelector('#pmSave'); await page.check('input[name=pm][value=clean]'); await page.click('#pmSave'); await page.waitForTimeout(500);
     assert.strictEqual(await page.evaluate(async () => (await (await fetch('/api/meta')).json()).photoProcess), 'clean', 'معالجة الصورة اتفعّلت');
     const pc = await page.evaluate(async () => {

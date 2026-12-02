@@ -50,38 +50,55 @@ async function available() { try { return (await chain()).list.length > 0; } cat
 const base = () => process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com';
 const errText = async (r) => { try { const j = await r.json(); return String((j.error && (j.error.message || j.error.status)) || '').slice(0, 300); } catch (e) { return ''; } };
 
-/* طلب واحد لـ generateContent مع التبديل بين المفاتيح */
+/* موديلات احتياطي: لو الموديل الأساسي «زحمة» (503 high demand) عند كل المفاتيح، بنجرّب دول بالترتيب (GEMINI_FALLBACK_MODELS يغيّرهم) */
+const FALLBACK = String(process.env.GEMINI_FALLBACK_MODELS || 'gemini-2.5-flash-lite,gemini-2.0-flash').split(',').map((x) => x.trim()).filter((x) => /^[a-z0-9.\-]{3,60}$/i.test(x));
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* طلب واحد لـ generateContent مع التبديل بين المفاتيح، وإعادة المحاولة لو الخدمة زحمة، وموديل احتياطي */
 async function generate(body) {
   const { model, list } = await chain();
-  if (!list.length) { const e = new Error('القراءة التلقائية مش متفعّلة: ضيف مفتاح Gemini من «الإعدادات» (أو الصق سطري MRZ بإيدك).'); e.status = 501; throw e; }
-  const now = Date.now(); const tried = []; let lastErr = '';
-  for (const k of list) {
-    const s = st(k.id);
-    if (s.restUntil && s.restUntil > now) { tried.push(k.label + ': مستريّح (الكوتة خلصت)'); continue; }
-    let r;
-    try { r = await fetch(`${base()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }); }
-    catch (e) { s.lastError = 'مفيش اتصال: ' + String(e && e.message || e).slice(0, 120); s.lastErrorAt = Date.now(); lastErr = s.lastError; tried.push(k.label + ': ' + s.lastError); continue; }
-    if (r.ok) { s.used = (s.used || 0) + 1; s.lastOkAt = Date.now(); s.lastError = ''; saveState(); return { json: await r.json(), keyLabel: k.label }; }
-    const msg = await errText(r);
-    if (r.status === 429) {
-      const daily = /per\s*day|PerDay|daily/i.test(msg);
-      s.restUntil = daily ? nextPacificMidnight() : Date.now() + 65e3; s.lastError = (daily ? 'كوتة اليوم خلصت' : 'كوتة الدقيقة خلصت') + (msg ? ' — ' + msg.slice(0, 140) : ''); s.lastErrorAt = Date.now();
-      lastErr = s.lastError; tried.push(k.label + ': ' + (daily ? 'كوتة اليوم خلصت' : 'كوتة الدقيقة خلصت')); continue;
+  if (!list.length) { const e = new Error('القراءة التلقائية مش متفعّلة: ضيف مفتاح Gemini من «الإدارة ← مفاتيح قراءة الجواز» (أو الصق سطري MRZ بإيدك).'); e.status = 501; throw e; }
+  const models = [model, ...FALLBACK].filter((m, i, a) => a.indexOf(m) === i);
+  const tried = []; let lastErr = ''; let busyOnly = true;
+  /* جولتين: لو كله رد «زحمة» في الأولى، بنستنى ثانيتين ونعيد */
+  for (let round = 0; round < 2; round++) {
+    let sawBusy = false;
+    for (const mdl of models) {
+      let modelMissing = false;
+      for (const k of list) {
+        const s = st(k.id);
+        if (s.restUntil && s.restUntil > Date.now()) { if (round === 0 && mdl === model) tried.push(k.label + ': مستريّح (الكوتة خلصت)'); continue; }
+        let r;
+        try { r = await fetch(`${base()}/v1beta/models/${encodeURIComponent(mdl)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) }); }
+        catch (e) { s.lastError = 'مفيش اتصال: ' + String(e && e.message || e).slice(0, 120); s.lastErrorAt = Date.now(); lastErr = s.lastError; tried.push(k.label + ': مفيش اتصال'); sawBusy = true; continue; }
+        if (r.ok) { s.used = (s.used || 0) + 1; s.lastOkAt = Date.now(); s.lastError = ''; s.lastModel = mdl; saveState(); return { json: await r.json(), keyLabel: k.label, model: mdl }; }
+        const msg = await errText(r);
+        if (r.status === 429) {
+          const daily = /per\s*day|PerDay|daily/i.test(msg);
+          s.restUntil = daily ? nextPacificMidnight() : Date.now() + 65e3; s.lastError = (daily ? 'كوتة اليوم خلصت' : 'كوتة الدقيقة خلصت') + (msg ? ' — ' + msg.slice(0, 140) : ''); s.lastErrorAt = Date.now();
+          lastErr = s.lastError; busyOnly = false; tried.push(k.label + ': ' + (daily ? 'كوتة اليوم خلصت' : 'كوتة الدقيقة خلصت')); continue;
+        }
+        if (r.status === 400 || r.status === 401 || r.status === 403) {
+          const bad = /API key|API_KEY|permission|PERMISSION|not valid|invalid/i.test(msg);
+          s.lastError = (bad ? 'المفتاح مش شغّال: ' : 'رفض (' + r.status + '): ') + msg.slice(0, 160); s.lastErrorAt = Date.now(); lastErr = s.lastError; busyOnly = false;
+          if (bad) { s.restUntil = Date.now() + 10 * 60e3; tried.push(k.label + ': المفتاح مش شغّال'); continue; }
+          saveState(); const e = new Error('خدمة القراءة رفضت الطلب (' + r.status + '): ' + msg.slice(0, 160)); e.status = 502; throw e;
+        }
+        if (r.status === 404) { modelMissing = true; if (mdl === model) { s.lastError = 'الموديل «' + model + '» مش موجود: ' + msg.slice(0, 120); s.lastErrorAt = Date.now(); } break; } /* الموديل مش موجود: نروح للاحتياطي */
+        /* 5xx (زحمة/عطل مؤقت عند Google): نجرّب المفتاح اللي بعده، وبعدها الموديل الاحتياطي */
+        sawBusy = true; s.lastError = 'الخدمة زحمة (' + r.status + ')' + (msg ? ': ' + msg.slice(0, 100) : ''); s.lastErrorAt = Date.now(); lastErr = s.lastError; tried.push(k.label + ' / ' + mdl + ': زحمة (' + r.status + ')');
+      }
+      if (modelMissing && mdl === model && models.length === 1) { saveState(); const e = new Error('موديل Gemini «' + model + '» مش موجود: غيّره من «مفاتيح قراءة الجواز»'); e.status = 502; throw e; }
     }
-    if (r.status === 400 || r.status === 401 || r.status === 403) {
-      const bad = /API key|API_KEY|permission|PERMISSION|not valid|invalid/i.test(msg);
-      s.lastError = (bad ? 'المفتاح مش شغّال: ' : 'رفض (' + r.status + '): ') + msg.slice(0, 160); s.lastErrorAt = Date.now(); lastErr = s.lastError;
-      if (bad) { s.restUntil = Date.now() + 10 * 60e3; tried.push(k.label + ': المفتاح مش شغّال'); continue; }
-      saveState(); const e = new Error('خدمة القراءة رفضت الطلب (' + r.status + '): ' + msg.slice(0, 160)); e.status = 502; throw e;
-    }
-    if (r.status === 404) { s.lastError = 'الموديل «' + model + '» مش موجود: ' + msg.slice(0, 120); s.lastErrorAt = Date.now(); saveState(); const e = new Error('موديل Gemini «' + model + '» مش موجود: غيّره من «الإعدادات»'); e.status = 502; throw e; }
-    /* 5xx: الخدمة مضغوطة ← نجرّب المفتاح اللي بعده */
-    s.lastError = 'الخدمة ردّت ' + r.status + (msg ? ': ' + msg.slice(0, 120) : ''); s.lastErrorAt = Date.now(); lastErr = s.lastError; tried.push(k.label + ': ' + r.status);
+    if (!sawBusy) break;
+    if (round === 0) await sleepMs(Number(process.env.GEMINI_RETRY_MS || 2000));
   }
   saveState();
   const allRest = list.every((k) => st(k.id).restUntil > Date.now());
-  const e = new Error(allRest ? 'كل مفاتيح Gemini خلصت الكوتة بتاعتها دلوقتي. استنى شوية (أو للنهارده الجاي)، أو ضيف مفتاح تاني من «الإعدادات». ممكن تلصق سطري MRZ بإيدك.' : 'فشل الاتصال بخدمة القراءة: ' + (tried.join(' · ') || lastErr));
-  e.status = allRest ? 429 : 502; throw e;
+  const e = new Error(allRest ? 'كل مفاتيح Gemini خلصت الكوتة بتاعتها دلوقتي. استنى شوية (أو لبكرة)، أو ضيف مفتاح تاني من «الإدارة ← مفاتيح قراءة الجواز».'
+    : busyOnly ? 'خدمة Gemini زحمة دلوقتي عند Google (جرّبنا كل المفاتيح وموديلين احتياطي مرتين). جرّب كمان دقيقة. النظام هيكمّل بالقراءة المحلية لسطري MRZ.'
+    : 'فشل الاتصال بخدمة القراءة: ' + (tried.slice(0, 6).join(' · ') || lastErr));
+  e.status = allRest ? 429 : 503; throw e;
 }
 
 /* تجربة مفتاح: بنسأل عن الموديل (مش بيصرف من الكوتة) */
