@@ -482,7 +482,18 @@
     };
     const draw = () => {
       const pd = profileData();
-      const personFields = meta.personGroups.map((g) => `<div class="card"><h2>${e(g.title)}</h2><div class="grid">${g.fields.map((f) => fieldHtml(f, data[f.k], f.k.startsWith('nameAr') && f.k !== 'nameAr' ? (splitArabic(data.nameAr)[{ nameArFirst: 'first', nameArFather: 'father', nameArGrand: 'grand', nameArFamily: 'family' }[f.k]] || '') : '')).join('')}</div></div>`).join('');
+      /* الأسماء (طلب أحمد 07-12): عربي فوق وإنجليزي تحته بالظبط في نفس العمود (الأول/الأب/الجد/العائلة) عشان المقارنة، وخط أكبر */
+      const NM_COLS = [['first', 'الاسم الأول', 'First Name'], ['father', 'الأب', 'Father'], ['grand', 'الجد', 'Grand Father'], ['family', 'العائلة', 'Family Name']];
+      const cap = (k) => k[0].toUpperCase() + k.slice(1);
+      const namesCard = (g) => {
+        const F = Object.fromEntries(g.fields.map((f) => [f.k, f])); const sp = splitArabic(data.nameAr);
+        const cell = (k, ph, cls) => { const f = F[k] || {}; return `<label class="f nm-cell"><input type="text" data-k="${k}" class="${cls}" value="${e(data[k] || '')}"${f.max ? ` maxlength="${f.max + 30}"` : ''}${ph ? ` placeholder="${e(ph)}"` : ''}><span class="over" data-over="${k}"></span></label>`; };
+        return `<div class="card names-card"><h2>الاسم <span class="hint">(كل خانة 15 حرف بالكتير)</span></h2>
+          <label class="f nm-full">الاسم بالعربي كامل <span class="req">*</span><input type="text" data-k="nameAr" value="${e(data.nameAr || '')}"><span class="over" data-over="nameAr"></span></label>
+          <div class="nm-grid">${NM_COLS.map(([k, ar, en]) => `<div class="nm-col"><div class="nm-h">${ar} <small>${en}</small></div>${cell('nameAr' + cap(k), sp[k] || '', 'nm-ar')}${cell('nameEn' + cap(k), '', 'ltr nm-en')}</div>`).join('')}</div>
+          <div class="muted small" style="margin-top:8px">العربي الباهت اتقسّم لوحده من «الاسم بالعربي كامل»: اكتب في الخانة بس لو التقسيم غلط. الأول والعائلة بالإنجليزي لازم يتكتبوا.</div></div>`;
+      };
+      const personFields = meta.personGroups.map((g) => g.id === 'names' ? namesCard(g) : `<div class="card${g.id === 'passport' ? ' pp-card' : ''}"><h2>${e(g.title)}</h2><div class="grid">${g.fields.map((f) => fieldHtml(f, data[f.k], '')).join('')}</div></div>`).join('');
       const visible = (batch) => batch.filter((p) => !p.archived || String(p.id) === String(profileId));
       const PANELS = {
         personal: () => `<div class="split"><div class="main">
@@ -528,9 +539,11 @@
       view.querySelectorAll('.tabb').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
       wire();
       wirePv();
-      overCheck();
+      overCheck(); liveSplit();
       if (curTab === 'accounts' && NA.payPanel) NA.payPanel($('#payBox'), id, { onChange: () => {} });
     };
+    /* الاسم العربي الكامل بيتقسّم وإنت بتكتب (في الخانات الباهتة) */
+    const liveSplit = () => { const full = view.querySelector('.names-card [data-k="nameAr"]'); if (!full) return; full.addEventListener('input', () => { const sp = splitArabic(full.value); ['first', 'father', 'grand', 'family'].forEach((k) => { const el = view.querySelector(`[data-k="nameAr${k[0].toUpperCase() + k.slice(1)}"]`); if (el) el.placeholder = sp[k] || ''; }); }); };
     const overCheck = () => {
       view.querySelectorAll('[data-k]').forEach((el) => {
         const f = [...meta.personGroups, ...meta.groups].flatMap((g) => g.fields).find((x) => x.k === el.dataset.k);

@@ -255,3 +255,17 @@ main{padding:20px 18px 80px}
 
 .amenu-list{position:fixed;inset-inline-end:auto;z-index:1000;max-height:calc(100vh - 16px);overflow:auto;min-width:230px}
 .act.on{background:var(--soft);border-color:var(--acc)}
+
+/* كارت الاسم (طلب أحمد 07-12): كل جزء من الاسم عمود لوحده: العربي فوق والإنجليزي تحته بالظبط، وخط أكبر عشان المراجعة */
+.names-card .nm-full input{font-size:19px;font-weight:700;padding:11px 14px}
+.nm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:12px}
+.nm-col{border:1px solid var(--line,#dfe6e6);border-radius:12px;padding:10px;display:grid;gap:6px;background:rgba(127,127,127,.04)}
+.nm-h{font-weight:800;font-size:14px;color:var(--text)}
+.nm-h small{font-size:12px;font-weight:700;color:var(--sub)}
+label.f.nm-cell{margin:0}
+label.f.nm-cell input{margin-top:0;text-align:center;font-size:18px;font-weight:700;padding:9px 6px}
+label.f.nm-cell input.nm-en{direction:ltr}
+.names-card input::placeholder{color:var(--text);opacity:.6}
+.pp-card label.f{font-size:14px}
+.pp-card label.f .tags{display:none}
+.pp-card label.f input,.pp-card label.f select{font-size:17px;font-weight:700;padding:10px 12px}
