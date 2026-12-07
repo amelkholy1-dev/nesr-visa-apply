@@ -69,6 +69,27 @@
     try { new MutationObserver(() => { clearTimeout(scan.t); scan.t = setTimeout(scan, 400); }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] }); } catch (e) { /* مش مهم */ }
     setInterval(scan, 3000); scan();
 
+    /* محاولة حجز تانية لنفس الجواز خلال نص ساعة = الموقع بيقفل نص ساعة تانية. بنفتكر آخر «استمرار/تأكيد» لكل جواز (في المعمل)
+       ولو صفحة جديدة لنفس الجواز اتداس فيها «تأكيد» قبل ما النص ساعة تخلص بننبّهك الأول (وإنت اللي بتقرر) */
+    if (ctx.service === 'lab') {
+      const pass = () => String((document.getElementById('P2_PASSPORT_NUMBER') || {}).value || '').toUpperCase().replace(/\s+/g, '');
+      const k = (p) => 'nesr_lab_try_' + p; let started = false; let allowOnce = false;
+      document.addEventListener('click', (ev) => {
+        const b = ev.target && ev.target.closest && ev.target.closest('button, a, [role="button"], input[type="button"], input[type="submit"]'); if (!b) return;
+        const t = norm(b.textContent || b.value || ''); const p = pass(); if (!p) return;
+        if (t === 'استمرار') { started = true; try { localStorage.setItem(k(p), String(Date.now())); } catch (e) { /* مش مهم */ } return; }
+        if (t !== 'تأكيد' || started || allowOnce) return;
+        let last = 0; try { last = +localStorage.getItem(k(p)) || 0; } catch (e) { /* مش مهم */ }
+        const mins = Math.round((Date.now() - last) / 60000);
+        if (!last || mins >= 30) return;
+        ev.preventDefault(); ev.stopImmediatePropagation();
+        const n = note('<b>✋ الجواز ده (' + esc(p) + ') اتعمله محاولة حجز من ' + mins + ' دقيقة</b><div style="margin-top:4px">لو المحاولة الأولى لسه معلّقة (الكود ما وصلش/الصفحة هنّجت)، محاولة جديدة دلوقتي غالباً هتخلّي الموقع يقفل نص ساعة. الأحسن تستنى ' + (30 - mins) + ' دقيقة، والنظام هينبّهك. لو متأكد إن الأولى فشلت خالص دوس «حاول برضه».</div>' +
+          '<div style="margin-top:8px"><button id="nesr-try-anyway" style="background:#fff;color:#a65c00;border:0;border-radius:8px;padding:5px 12px;font:700 12px Tahoma;cursor:pointer">حاول برضه</button> <button id="nesr-try-wait" style="background:#ffffff33;color:#fff;border:0;border-radius:8px;padding:5px 12px;font:700 12px Tahoma;cursor:pointer">استنى ونبّهني</button></div>', 'warn');
+        n.querySelector('#nesr-try-anyway').onclick = () => { allowOnce = true; n.remove(); b.click(); };
+        n.querySelector('#nesr-try-wait').onclick = () => { registered = false; register(30 - mins, false); };
+      }, true);
+    }
+
     /* «إرسال الكود»: مرة واحدة كل دقيقتين (الطلب المتكرر هو اللي بيقفل الموقع) */
     const OTP_RE = /((إ|ا)رسال|(إ|ا)عادة\s*(إ|ا)رسال|طلب)\s*(رمز|الرمز|كود|الكود)|send\s*(otp|code|verification)|resend|get\s*otp|request\s*(otp|code)/i;
     const key = 'nesr_otp_' + location.host;

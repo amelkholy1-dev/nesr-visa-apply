@@ -357,6 +357,10 @@ const MOFA = {
       /* «إرسال الكود» مرتين ورا بعض: التانية بتتمنع */
       await lp.evaluate(() => { window.__otp = 0; const b = document.createElement('button'); b.type = 'button'; b.id = 'otpB'; b.textContent = 'إرسال الرمز'; b.onclick = () => { window.__otp++; }; document.body.appendChild(b); });
       await lp.click('#otpB'); await lp.click('#otpB'); assert.strictEqual(await lp.evaluate(() => window.__otp), 1, 'طلب الكود اتمنع المرة التانية');
+      /* محاولة حجز تانية لنفس الجواز قبل النص ساعة: تنبيه الأول، وبعدين «حاول برضه» */
+      await lp.evaluate(() => { localStorage.setItem('nesr_lab_try_' + document.getElementById('P2_PASSPORT_NUMBER').value.toUpperCase(), String(Date.now() - 5 * 60000)); window.__conf = 0; const b = document.createElement('button'); b.type = 'button'; b.id = 'confB'; b.textContent = 'تأكيد'; b.onclick = () => { window.__conf++; }; document.body.appendChild(b); });
+      await lp.click('#confB'); assert.strictEqual(await lp.evaluate(() => window.__conf), 0, 'التأكيد اتوقف للتنبيه'); await lp.waitForSelector('#nesr-try-anyway');
+      await lp.click('#nesr-try-anyway'); assert.strictEqual(await lp.evaluate(() => window.__conf), 1, '«حاول برضه» كمّل');
       console.log('wait OK'); }
     for (const p of pages) await p.close(); console.log('multi tabs OK'); }
   global.__inquiry = true;
