@@ -269,3 +269,9 @@ label.f.nm-cell input.nm-en{direction:ltr}
 .pp-card label.f{font-size:14px}
 .pp-card label.f .tags{display:none}
 .pp-card label.f input,.pp-card label.f select{font-size:17px;font-weight:700;padding:10px 12px}
+.pv-lens{position:fixed;z-index:9999;width:190px;height:190px;border-radius:50%;border:3px solid #1f2a44;box-shadow:0 6px 22px rgba(0,0,0,.35),inset 0 0 0 2px #fff;background-color:#fff;background-repeat:no-repeat;pointer-events:none}
+.pv-lens::before,.pv-lens::after{content:'';position:absolute;background:rgba(31,42,68,.45)}
+.pv-lens::before{left:50%;top:0;bottom:0;width:1px}
+.pv-lens::after{top:50%;left:0;right:0;height:1px}
+.pv-lens span{position:absolute;bottom:-4px;left:50%;transform:translate(-50%,100%);background:#1f2a44;color:#fff;font:700 11px Tahoma,Arial;padding:2px 6px;border-radius:6px}
+.pv-lens[hidden]{display:none}

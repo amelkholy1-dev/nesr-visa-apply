@@ -463,10 +463,10 @@
       const photoSrc = pending.photo ? objUrl(pending.photo) : (!isNew && person.hasPhoto ? `/api/people/${id}/file/photo?t=${stamp}` : '');
       const viewer = src
         ? (src.pdf ? `<div class="pv-empty">صورة الجواز ملف PDF — <a href="${src.url}" target="_blank" rel="noopener">افتحه في تبويب جديد</a></div>`
-          : `<div class="pv-bar"><button class="btn small" id="pvOut" title="تصغير">−</button><button class="btn small" id="pvIn" title="تكبير">+</button><button class="btn small" id="pvFit" title="ملاءمة العرض">ملاءمة</button><a class="btn small" href="${src.url}" target="_blank" rel="noopener" style="text-decoration:none">فتح بحجم كامل</a><span class="zl" id="pvZl"></span></div>
+          : `<div class="pv-bar"><button class="btn small" id="pvOut" title="تصغير">−</button><button class="btn small" id="pvIn" title="تكبير">+</button><button class="btn small" id="pvFit" title="ملاءمة العرض">ملاءمة</button><a class="btn small" href="${src.url}" target="_blank" rel="noopener" style="text-decoration:none">فتح بحجم كامل</a><button class="btn small" id="pvLens" type="button" title="عدسة تكبير: وقّف الماوس على الصورة، والبكرة بتكبّر/تصغّر العدسة">🔍 عدسة</button><span class="zl" id="pvZl"></span></div>
           <div class="pv-box" id="pvBox"><img id="pvImg" src="${src.url}" alt="صورة الجواز"></div><div class="pv-empty" id="pvErr" hidden>الملف مش صورة (ممكن PDF) — <a href="${src.url}" target="_blank" rel="noopener">افتحه</a></div>
           <div class="row" style="margin-top:8px"><button class="btn small" id="cropPhoto" title="اختار وش الشخص من صورة الجواز">قص الصورة الشخصية من الجواز</button><button class="btn small" id="cropMrz" title="لو القراءة التلقائية ضعيفة">تحديد سطري MRZ يدوياً</button></div>
-          <div class="small muted" style="margin-top:6px">دوس على الصورة للتكبير. قارن الأرقام والتواريخ والاسم بالحقول اللي جنبها.</div>`)
+          <div class="small muted" style="margin-top:6px">وقّف الماوس على الصورة تظهر العدسة (البكرة بتكبّر/تصغّر)، أو دوس عليها للتكبير. قارن الأرقام والتواريخ والاسم بالحقول اللي جنبها.</div>`)
         : '<div class="pv-empty">ارفع صورة الجواز (من المربع على اليمين) وهتظهر هنا جنب الحقول للمراجعة.</div>';
       return `<div class="card pv"><h2>صورة الجواز للمراجعة</h2>${viewer}</div>${photoSrc ? `<div class="card"><div class="row" style="align-items:flex-start"><img class="photo" src="${photoSrc}" alt="الصورة الشخصية"><div class="small muted">الصورة الشخصية اللي هتتبعت للمنصة.</div></div></div>` : ''}`;
     };
@@ -477,6 +477,26 @@
       $('#pvIn').onclick = () => { pv.z = Math.min(4, +(pv.z + 0.5).toFixed(2)); apply(); };
       $('#pvOut').onclick = () => { pv.z = Math.max(1, +(pv.z - 0.5).toFixed(2)); apply(); };
       $('#pvFit').onclick = () => { pv.z = 1; apply(); box.scrollTo(0, 0); };
+      /* عدسة التكبير (طلب أحمد 07-12): لما توقف الماوس على الصورة دايرة بتكبّر المكان اللي تحتها، والبكرة بتغيّر التكبير */
+      let lensOn = true, LZ = 2.5; try { lensOn = localStorage.getItem('pvLensOff') !== '1'; LZ = Math.min(6, Math.max(1.5, +localStorage.getItem('pvLensZ') || 2.5)); } catch (x) { /* مش مهم */ }
+      const lb = $('#pvLens'); const lensBtn = () => { if (lb) lb.classList.toggle('pri', lensOn); };
+      let lens = document.getElementById('pvLensEl'); if (!lens) { lens = document.createElement('div'); lens.id = 'pvLensEl'; lens.className = 'pv-lens'; lens.innerHTML = '<span></span>'; document.body.appendChild(lens); }
+      lens.hidden = true;
+      let last = null;
+      const moveLens = (ev) => {
+        if (!lensOn || pv.z > 1) { lens.hidden = true; return; }
+        last = ev; const r = img.getBoundingClientRect(); const S = 190;
+        if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) { lens.hidden = true; return; }
+        const fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height;
+        lens.hidden = false; lens.style.left = (ev.clientX - S / 2) + 'px'; lens.style.top = (ev.clientY - S / 2) + 'px';
+        lens.style.backgroundImage = `url("${img.currentSrc || img.src}")`; lens.style.backgroundSize = `${r.width * LZ}px ${r.height * LZ}px`;
+        lens.style.backgroundPosition = `${-(fx * r.width * LZ - S / 2)}px ${-(fy * r.height * LZ - S / 2)}px`;
+        lens.firstChild.textContent = (Math.round(LZ * 10) / 10) + 'x';
+      };
+      img.addEventListener('mousemove', moveLens); img.addEventListener('mouseleave', () => { lens.hidden = true; });
+      img.addEventListener('wheel', (ev) => { if (!lensOn || lens.hidden) return; ev.preventDefault(); LZ = Math.min(6, Math.max(1.5, +(LZ + (ev.deltaY < 0 ? 0.5 : -0.5)).toFixed(1))); try { localStorage.setItem('pvLensZ', String(LZ)); } catch (x) { /* مش مهم */ } if (last) moveLens(last); }, { passive: false });
+      if (lb) lb.onclick = () => { lensOn = !lensOn; lensBtn(); try { localStorage.setItem('pvLensOff', lensOn ? '0' : '1'); } catch (x) { /* مش مهم */ } if (!lensOn) lens.hidden = true; };
+      lensBtn();
       img.onclick = (ev) => { const r = img.getBoundingClientRect(); const fx = (ev.clientX - r.left) / r.width, fy = (ev.clientY - r.top) / r.height; pv.z = pv.z > 1 ? 1 : 2.5; apply(); if (pv.z > 1) { const maxL = Math.max(0, img.clientWidth - box.clientWidth); const left = Math.max(0, Math.min(maxL, fx * img.clientWidth - box.clientWidth / 2)); box.scrollLeft = getComputedStyle(box).direction === 'rtl' ? left - maxL : left; box.scrollTop = fy * img.clientHeight - box.clientHeight / 2; } };
       apply();
     };
