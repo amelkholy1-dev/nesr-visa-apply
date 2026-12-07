@@ -521,7 +521,6 @@
       const visible = (batch) => batch.filter((p) => !p.archived || String(p.id) === String(profileId));
       const PANELS = {
         personal: () => `<div class="split"><div class="main">
-          ${personFields}
           <div class="card compact-visa"><h2>الدفعة والتأشيرة</h2>
             <div class="cv-grid"><label class="f" title="اختياري: اختارها لو التأشيرة فيها كذا شخص. لو التأشيرة للشخص ده لوحده سيبها فاضية واكتب رقم التأشيرة هنا">الدفعة (ملف الضبط)
               <select id="prof"><option value="">— من غير —</option>${visible(profs.profiles).map((p) => `<option value="${p.id}"${String(p.id) === String(profileId) ? ' selected' : ''}>${e(p.name)}</option>`).join('')}</select></label>
@@ -530,6 +529,7 @@
               <div class="f cv-btn"><button class="btn pri" id="pvLookup" type="button" title="بيجيب مستند التأشيرة وبعده الجهة والمهن من المنصة، وبيحطهم في خانات الشخص ده (الكابتشا بتكتبها هنا)">هات بيانات التأشيرة</button></div></div>
             ${isNew ? '' : `<span data-wait-slot="${id}">${NA.waitChip(id)}</span>`}
             <div id="vbOut"></div><div id="visaCapBox"></div><div id="visaInfoBox"></div><div id="visaDocBox"></div></div>
+          ${personFields}
           ${fieldsCard('بيانات إضافية', bothFields.filter((f) => tabOfK(f.k) === 'personal'), 'بتتورّث من الدفعة. اكتب هنا بس لو الشخص ده مختلف.')}
           <div class="card"><h2>الصورة الشخصية (لازم أقل من 1 ميجا)</h2><div class="row" style="align-items:flex-start">
             <div>${pending.photo ? `<img class="photo" src="${objUrl(pending.photo)}">` : (!isNew && person.hasPhoto ? `<img class="photo" src="/api/people/${id}/file/photo?t=${Date.now()}">` : '<div class="photo"></div>')}</div>
