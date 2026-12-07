@@ -44,8 +44,47 @@
     if (m.type === 'VA_VISAINFO_CAPTCHA' && m.data) onVisaCaptcha(m.data);
     if (m.type === 'VA_VISAINFO_DOC' && m.data) onVisaDoc(m.data);
     if (m.type === 'VA_VISAINFO_STATUS' && m.data) visaLogAdd('المنصة: ' + (m.data.text || ''));
+    if (m.type === 'VA_WAIT' && m.data && m.data.personId) waitStart(m.data);
+    if (m.type === 'VA_WAIT_CANCEL' && m.data && m.data.personId) waitCancel(m.data.personId, m.data.service);
+    if (m.type === 'VA_NEXT' && m.data && m.data.personId && (m.data.target === 'wafid' || m.data.target === 'lab')) {
+      /* الطابور: اللي مستني (الموقع قافله) بيتعدّى ونكمّل باللي بعده */
+      const q = [{ id: m.data.personId }, ...(m.data.queue || [])]; let i = 0; while (i < q.length && waitLeft(q[i].id, m.data.target) > 0) i++;
+      if (i > 0) toast('اتعدّى ' + i + ' شخص مستني (الموقع قافله)', '');
+      if (i >= q.length) { toast('كل اللي فاضلين في الطابور مستنيين: النظام هينبّهك ويفتحهم لما الوقت يخلص', 'ok'); return; }
+      m.data = { ...m.data, personId: q[i].id, queue: q.slice(i + 1) };
+    }
     if (m.type === 'VA_NEXT' && m.data && m.data.personId) { if (m.data.target === 'wafid') wafidRequest(m.data.personId, m.data.queue || [], m.data.total || 0, true); else if (m.data.target === 'lab') labRequest(m.data.personId, m.data.queue || [], m.data.total || 0, true); else fillRequest(m.data.personId, m.data.queue || [], m.data.total || 0, true); }
   });
+  /* ===== انتظار الموقع (وافد/المعمل): عدّاد + تنبيه بصوت + فتح الصفحة وملاها لوحده لما الوقت يخلص ===== */
+  let waits = {}; /* { personId: { lab: ms, wafid: ms } } */
+  const WAIT_AR = { lab: 'المعمل', wafid: 'وافد' };
+  const waitLeft = (pid, svc) => { const u = (waits[String(pid)] || {})[svc]; return u ? Math.max(0, u - Date.now()) : 0; };
+  NA.waitLeft = waitLeft;
+  const loadWaits = async () => { try { const r = await api('GET', '/people/waits'); const skew = Date.now() - (r.now || Date.now()); waits = {}; for (const [pid, o] of Object.entries(r.waits || {})) { waits[pid] = {}; for (const [k, v] of Object.entries(o)) waits[pid][k] = v + skew; } drawWaitChips(); } catch (er) { /* مش مهم */ } };
+  const hhmm = (ms) => new Date(ms).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+  NA.waitChip = (pid) => Object.entries(waits[String(pid)] || {}).filter(([, u]) => u > Date.now()).map(([k, u]) => `<span class="chip warn" data-wait="${e(pid)}" title="الموقع قافل الشخص ده: النظام هينبّهك ويفتح الصفحة لوحده لما الوقت يخلص">⏳ ${WAIT_AR[k]} لحد ${hhmm(u)} (${Math.ceil((u - Date.now()) / 60000)} د)</span>`).join(' ');
+  function drawWaitChips() { document.querySelectorAll('[data-wait-slot]').forEach((x) => { x.innerHTML = NA.waitChip(x.dataset.waitSlot); }); }
+  async function waitStart(d) {
+    try { const r = await api('POST', `/people/${d.personId}/wait`, { service: d.service, minutes: d.minutes }); waits[String(d.personId)] = { ...(waits[String(d.personId)] || {}), [d.service]: r.until }; drawWaitChips();
+      toast(`⏳ ${WAIT_AR[d.service]} قفل ${d.name || 'الشخص'} ${d.minutes} دقيقة. هنبّهك ونفتحها لوحدنا الساعة ${hhmm(r.until)}`, 'ok'); } catch (er) { fail(er); }
+  }
+  async function waitCancel(pid, svc) { try { await api('DELETE', `/people/${pid}/wait/${svc}`); if (waits[String(pid)]) delete waits[String(pid)][svc]; drawWaitChips(); toast('اتلغى الانتظار', ''); } catch (er) { fail(er); } }
+  const beep = () => { try { const A = new (window.AudioContext || window.webkitAudioContext)(); [0, 0.35, 0.7].forEach((t) => { const o = A.createOscillator(); const g = A.createGain(); o.frequency.value = 880; o.connect(g); g.connect(A.destination); g.gain.setValueAtTime(0.25, A.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, A.currentTime + t + 0.3); o.start(A.currentTime + t); o.stop(A.currentTime + t + 0.3); }); } catch (er) { /* مش مهم */ } };
+  async function waitTick() {
+    for (const [pid, o] of Object.entries(waits)) for (const [svc, u] of Object.entries(o)) {
+      if (u > Date.now()) continue;
+      delete o[svc];
+      /* لو النظام مفتوح في أكتر من تبويب: واحد بس هو اللي يفتح الصفحة */
+      const lk = 'waitFired_' + pid + '_' + svc + '_' + u; let mine = true; try { if (localStorage.getItem(lk)) mine = false; else localStorage.setItem(lk, '1'); } catch (er) { /* مش مهم */ }
+      if (!mine) continue;
+      api('DELETE', `/people/${pid}/wait/${svc}`).catch(() => {});
+      beep(); const t0 = document.title; document.title = '⏰ خلص الانتظار — ' + t0; setTimeout(() => { document.title = t0; }, 15000);
+      toast(`⏰ خلص انتظار ${WAIT_AR[svc]} للشخص #${pid}: بنفتح الصفحة ونملاها…`, 'ok');
+      if (svc === 'lab') labRequest(pid, [], 0, true); else wafidRequest(pid, [], 0, true);
+    }
+    drawWaitChips();
+  }
+  setInterval(waitTick, 5000); setInterval(loadWaits, 60000); NA.loadWaits = loadWaits;
   const ping = () => window.postMessage({ source: 'nesr-visaapply', type: 'VA_PING' }, location.origin);
   function setExt() { const p = $('#extState'); p.className = 'pill ' + (extReady ? 'ok' : 'warn'); p.textContent = extReady ? 'الإضافة شغّالة' : 'الإضافة مش متركّبة'; }
   async function onResult(d) {
@@ -450,7 +489,7 @@
           <div class="card"><div class="row"><label class="f" style="min-width:260px">الدفعة (ملف الضبط)
             <select id="prof"><option value="">— من غير —</option>${visible(profs.profiles).map((p) => `<option value="${p.id}"${String(p.id) === String(profileId) ? ' selected' : ''}>${e(p.name)}</option>`).join('')}</select></label>
             ${isNew ? '' : `<label class="f" style="min-width:200px">الحالة
-            <select id="stSel">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${person.status === k ? ' selected' : ''}>${e(v[0])}</option>`).join('')}</select></label>`}
+            <select id="stSel">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${person.status === k ? ' selected' : ''}>${e(v[0])}</option>`).join('')}</select></label>`}${isNew ? '' : `<span data-wait-slot="${id}">${NA.waitChip(id)}</span>`}
             <a href="#/profiles" class="small">كل الدفعات</a></div>
             <div class="muted small" style="margin-top:6px">الدفعة اختيارية: اختارها لو التأشيرة فيها كذا شخص. لو التأشيرة للشخص ده لوحده سيبها فاضية واكتب بيانات التأشيرة هنا.</div></div>
           <div class="card"><h2>التأشيرة</h2><div class="grid">${['visaNumber', 'unifiedNumber'].map((k) => allFields.find((f) => f.k === k)).filter(Boolean).map((f) => fieldHtml(f, data[f.k], profileData()[f.k] || '')).join('')}
@@ -885,7 +924,7 @@
     NA.applyLook(meta.look);
     document.body.classList.add('app'); { const rl = { admin: 'مدير', manager: 'مشرف', staff: 'موظف', viewer: 'مشاهد', custom: 'صلاحيات مخصّصة' }; const wr = $('#whoRole'); if (wr) wr.textContent = rl[me.role] || ''; } $('#top').hidden = false; $('#whoName').textContent = me.name; $('#whoAv').textContent = String(me.name || '?').trim().charAt(0);
     $('#brandName').textContent = meta.brand || 'إنجاز'; $('#brandTag').textContent = 'نظام إدارة التأشيرات'; document.title = (meta.brand || 'إنجاز') + ' — نظام إدارة التأشيرات';
-    drawNav(h); setExt(); ping();
+    drawNav(h); setExt(); ping(); if (!waitTick.loaded) { waitTick.loaded = 1; loadWaits(); }
     try {
       let m;
       if ((m = h.match(/^#\/people\/(new|\d+)$/))) await pagePerson(m[1]);

@@ -32,7 +32,7 @@ const AR_DIGITS = { '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥':
 const s = (v) => String(v == null ? '' : v).replace(/[٠-٩۰-۹]/g, (c) => AR_DIGITS[c]).trim();
 /* الرقم القومي: 14 رقم، أوله 2 أو 3 (القرن)، وبعده تاريخ ميلاد صحيح */
 const nidOf = (v) => { const d = s(v).replace(/\D/g, ''); return /^[23]\d{13}$/.test(d) && +d.slice(3, 5) >= 1 && +d.slice(3, 5) <= 12 && +d.slice(5, 7) >= 1 && +d.slice(5, 7) <= 31 ? d : ''; };
-const placeOf = (v) => s(v).toUpperCase().replace(/[^A-Z0-9 .,'\-/]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+const placeOf = (v) => { const t = s(v).toUpperCase().replace(/[^A-Z0-9 .,'\-/]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50); return /[A-Z]{2}/.test(t) ? t : ''; }; /* أرقام بس (زي كود المكتب «58») مش مكان */
 const isoOr = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(s(v)) ? s(v) : '');
 async function ask(prompt, buffer, mimeType) {
   if (!/^image\/(jpeg|png)$/.test(mimeType)) { const e = new Error('الصورة لازم JPG أو PNG'); e.status = 400; throw e; }

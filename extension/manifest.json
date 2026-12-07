@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "إنجاز — تعبئة طلب التأشيرة",
   "description": "بيملا فورم «طلب تأشيرة» في منصة التأشيرات وفورم حجز الفحص الطبي في وافد وفورم حجز المعمل (معامل الصحة العامة) وصفحة «التفويض على تأشيرة» وصفحة «البحث عن طلب مقدم» (رقم الطلب/إنجاز) وطباعة ورقة النت ونتيجة الكشف الطبي في وافد (بيانات التأشيرة لملف الضبط) من نظام طلبات التأشيرات. الكابتشا والإقرارات (إلا اللي فعّلته بنفسك) والحفظ بتتم بإيدك.",
-  "version": "1.26.0",
+  "version": "1.27.0",
   "permissions": [
     "storage",
     "scripting",
@@ -33,7 +33,8 @@
         "https://wafid.com/*"
       ],
       "js": [
-        "content-wafid.js"
+        "content-wafid.js",
+        "content-wait.js"
       ],
       "run_at": "document_idle"
     },
@@ -78,7 +79,8 @@
         "https://clab.mohp.gov.eg/*"
       ],
       "js": [
-        "content-lab.js"
+        "content-lab.js",
+        "content-wait.js"
       ],
       "run_at": "document_idle"
     },

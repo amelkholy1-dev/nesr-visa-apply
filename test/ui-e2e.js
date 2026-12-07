@@ -102,6 +102,12 @@ const env = { ...process.env, PORT: String(PORT), DB_HOST: '127.0.0.1', DB_NAME:
     assert.ok((await page.locator('#queueBtn').count()) === 0 || await page.isHidden('#queueBtn'), 'زرار الطابور مخفي من غير تحديد');
     await page.check('#rows .sel'); assert.ok(await page.isVisible('#queueBtn'), 'زرار الطابور ظهر بعد التحديد'); assert.ok(await page.isVisible('#wafQueueBtn'), 'زرار طابور وافد ظهر بعد التحديد');
     assert.ok(await page.isVisible('#bkApply') && await page.isVisible('#labQueueBtn'), 'أزرار «اعلّم» وحجز المعمل ظاهرة بعد التحديد');
+    /* انتظار الموقع: الإضافة بتبلّغ ← عدّاد جنب الشخص */
+    { const pid0 = await page.getAttribute('#rows .sel', 'data-id');
+      await page.evaluate((pid) => window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_WAIT', data: { personId: pid, name: 'تجربة', service: 'lab', minutes: 30 } }, location.origin), pid0);
+      await page.waitForFunction((pid) => /المعمل لحد/.test((document.querySelector(`[data-wait-slot="${pid}"]`) || {}).textContent || ''), pid0, { timeout: 8000 });
+      await page.evaluate((pid) => window.postMessage({ source: 'nesr-visaapply-ext', type: 'VA_WAIT_CANCEL', data: { personId: pid, service: 'lab' } }, location.origin), pid0);
+      await page.waitForFunction((pid) => !(document.querySelector(`[data-wait-slot="${pid}"]`) || {}).textContent, pid0, { timeout: 8000 }); }
     /* تعليم جماعي: المرحلة «المنصة» تتعلّم تم لكل المحدّدين */
     await page.selectOption('#bkStage', 'sent'); await page.selectOption('#bkState', 'done'); await page.click('#bkApply'); await page.waitForTimeout(900);
     assert.ok((await page.locator('#rows .dot.done').count()) >= 1, 'التعليم الجماعي اشتغل (نقطة «تم»)');

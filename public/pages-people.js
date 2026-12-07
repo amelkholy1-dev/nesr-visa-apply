@@ -57,7 +57,9 @@
       /* طابور (واحد ورا التاني) أو «كلهم مع بعض» (كل شخص في تبويب لوحده، لحد 20 في المرة) */
       const MAX_TOGETHER = 20;
       const startMany = async (what) => {
-        const items = itemsOf(ids()); if (!items.length) return;
+        let items = itemsOf(ids()); if (!items.length) return;
+        /* اللي الموقع قافله (مستني) بيتعدّى، والنظام هيفتحه لوحده لما الوقت يخلص */
+        if (what !== 'mofa' && NA.waitLeft) { const w = items.filter((x) => NA.waitLeft(x.id, what) > 0); if (w.length) { toast('اتعدّى ' + w.length + ' مستني (الموقع قافلهم): ' + w.map((x) => x.name).join('، '), ''); items = items.filter((x) => !w.includes(x)); if (!items.length) return; } }
         const T = { mofa: { name: 'عمل إنجاز', fn: NA.fillRequest, page: 'المنصة', end: 'تكتب الكابتشا وتدوس «حفظ»' }, wafid: { name: 'حجز وافد', fn: NA.wafidRequest, page: 'وافد', end: 'تختار الموعد وتكمّل' }, lab: { name: 'حجز المعمل', fn: NA.labRequest, page: 'المعمل', end: 'تختار اليوم والتحاليل وتأكّد' } }[what];
         if (what === 'mofa') { const notReady = items.filter((x) => !x.ready).length; if (notReady && !confirm(`${notReady} من المحدّدين ناقصين بيانات (هيتملي اللي موجود بس). تكمّل؟`)) return; }
         if (!(await ensureExt())) return;
@@ -142,7 +144,7 @@
     };
     const draw = () => {
       $('#rows').innerHTML = shown.map((p) => `<tr class="click" data-id="${p.id}"><td><input type="checkbox" class="sel" data-id="${p.id}"></td>
-        <td class="pcell"><b>${e(p.name || '—')}</b><small>${e(p.passportNo)}${p.appNumber ? ' • ' + e(p.appNumber) : ''}</small>${p.hasPhoto ? '' : ' <span class="chip warn" title="الصورة الشخصية ناقصة">بدون صورة</span>'}${p.expiry && p.expiry.expired ? ' <span class="chip bad">جواز منتهي</span>' : p.expiry && p.expiry.short ? ` <span class="chip warn" title="أقل من 6 شهور من تاريخ الدخول">ينتهي بعد ${p.expiry.days} يوم</span>` : ''}</td>
+        <td class="pcell"><b>${e(p.name || '—')}</b><small>${e(p.passportNo)}${p.appNumber ? ' • ' + e(p.appNumber) : ''}</small><span data-wait-slot="${p.id}">${NA.waitChip ? NA.waitChip(p.id) : ''}</span>${p.hasPhoto ? '' : ' <span class="chip warn" title="الصورة الشخصية ناقصة">بدون صورة</span>'}${p.expiry && p.expiry.expired ? ' <span class="chip bad">جواز منتهي</span>' : p.expiry && p.expiry.short ? ` <span class="chip warn" title="أقل من 6 شهور من تاريخ الدخول">ينتهي بعد ${p.expiry.days} يوم</span>` : ''}</td>
         <td class="bcell" title="${e(p.profileName || '')}">${e(p.profileName || '—')}</td><td><span class="pill ${STATUS[p.status] ? STATUS[p.status][1] : ''}">${e((STATUS[p.status] || [p.status])[0])}</span></td>
         <td><span class="svc">${svcChips(p)}</span></td><td>${stageCells(p)}</td>
         ${can('payments.view') ? `<td>${p.pay ? NA.payState(p.pay) : ''}</td>` : ''}

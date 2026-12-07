@@ -29,13 +29,13 @@ function build(data, profileData, appNumber) {
   if (nid && nidBirth(nid) && v.birthDate && nidBirth(nid) !== v.birthDate) warns.push('تاريخ الميلاد المسجّل مختلف عن اللي في الرقم القومي (' + nidBirth(nid) + '): الموقع هيحط اللي في الرقم القومي، راجع الرقم');
   if (nid && /^\d{14}$/.test(nid) && !nidBirth(nid)) warns.push('الرقم القومي شكله غلط (تاريخ الميلاد اللي جواه مش منطقي)');
   if (nid && v.sex && nidSex(nid) && nidSex(nid) !== v.sex) warns.push('الجنس المسجّل مختلف عن اللي في الرقم القومي: الموقع هيحط اللي في الرقم القومي، راجع الرقم');
-  if (v.email && v.email.length > 20) warns.push('البريد أطول من 20 حرف والمعمل بيقبل 20 بس: هنكتب أول 20 وراجعه');
+  if (v.email && v.email.length > 20) warns.push('البريد أطول من 20 حرف والمعمل بيقبل 20 بس: هنسيبه فاضي (اختياري في المعمل)');
   if (!v.labJob) warns.push('الوظيفة (اختيارية في المعمل) فاضية: هنسيبها');
   if (!m.EFATHER && !m.EGRAND) warns.push('الاسم بالإنجليزي أول وعائلة بس: لو الجواز فيه اسم أب/جد لازم يتكتبوا كاملين في المعمل');
   const payload = {
     natType: '1', /* مصري */ destination: v.labDest || DEFAULT_DEST, nationalId: nid,
     passport: String(m.PASSPORTnumber || '').slice(0, 20), fullName: fullName.slice(0, 200), occupation: v.labJob || '',
-    phone, email: String(v.email || '').slice(0, 20), netNumber: String(appNumber || '').slice(0, 20),
+    phone, email: String(v.email || '').length <= 20 ? String(v.email || '') : '', /* إيميل مقصوص = إيميل غلط: لو أطول من 20 بنسيبه فاضي */ netNumber: String(appNumber || '').slice(0, 20),
     dob: nidBirth(nid) || v.birthDate || '', sex: nidSex(nid) || v.sex || ''
   };
   return { payload, issues, warns };

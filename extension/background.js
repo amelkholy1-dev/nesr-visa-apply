@@ -326,6 +326,25 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         } });
         reply(res && res.result ? res.result : { ok: false, why: 'مفيش رد' });
       } catch (e) { reply({ ok: false, why: String(e && e.message || e) }); }
+    } else if (msg.kind === 'get-wait-ctx') {
+      /* «انتظار الموقع»: بيانات الشخص بتاع تبويب وافد/المعمل ده */
+      const tid = sender.tab && sender.tab.id; const o = await store.get(['wctx_' + tid, 'lctx_' + tid]); const c = o['lctx_' + tid] || o['wctx_' + tid];
+      reply({ ctx: c ? { service: o['lctx_' + tid] ? 'lab' : 'wafid', personId: c.personId, name: c.name, queue: (c.queue || []).length } : null });
+    } else if (msg.kind === 'wait-start' || msg.kind === 'wait-cancel') {
+      /* الموقع قفل الشخص لمدة: النظام بيسجّل ويعدّ وينبّه ويفتح الصفحة لما الوقت يخلص، ولو فيه طابور بنفتح اللي بعده */
+      const tid = sender.tab && sender.tab.id; const o = await store.get(['wctx_' + tid, 'lctx_' + tid]); const c = o['lctx_' + tid] || o['wctx_' + tid];
+      if (!c) { reply({ ok: false, error: 'التبويب ده مش مفتوح من النظام' }); return; }
+      const service = o['lctx_' + tid] ? 'lab' : 'wafid';
+      const t = await findAppTab(c.originTabId);
+      if (!t) { reply({ ok: false, error: 'صفحة النظام مش مفتوحة: افتحها عشان العدّاد والتنبيه يشتغلوا' }); return; }
+      try {
+        if (msg.kind === 'wait-cancel') { await chrome.tabs.sendMessage(t.id, { kind: 'va-wait-cancel', data: { personId: c.personId, service } }); reply({ ok: true }); return; }
+        await chrome.tabs.sendMessage(t.id, { kind: 'va-wait', data: { personId: c.personId, name: c.name, service, minutes: Math.min(180, Math.max(1, parseInt(msg.minutes, 10) || 30)) } });
+        const queue = Array.isArray(c.queue) ? c.queue : []; let next = false;
+        if (queue.length) { await chrome.tabs.sendMessage(t.id, { kind: 'va-next', data: { personId: queue[0].id, queue: queue.slice(1), total: c.queueTotal || (queue.length + 1), target: service } }); next = true; await store.set({ [(service === 'lab' ? 'lctx_' : 'wctx_') + tid]: { ...c, queue: [] } }); }
+        if (service === 'lab' && c.multi && !c.done) { await store.set({ ['lctx_' + tid]: { ...c, done: true, queue: [] } }); await labNext(); }
+        reply({ ok: true, next });
+      } catch (e) { reply({ ok: false, error: 'صفحة النظام مش بتردّ: اعمل F5 فيها' }); }
     } else if (msg.kind === 'next') {
       /* الطابور: الشخص التالي بيتطلب من صفحة النظام (هي اللي معاها الصلاحية تجيب بياناته) */
       const tid = sender.tab && sender.tab.id; const o = await store.get(['ctx_' + tid, 'wctx_' + tid, 'lctx_' + tid]);

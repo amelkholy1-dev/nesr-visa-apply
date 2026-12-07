@@ -196,6 +196,26 @@ async function recordResult(req, id, b) {
   return { code: 200, body: { ok: true, appNumber: app || cur.app_number || '' } };
 }
 /* نتيجة الإضافة: filled (اتملى) أو submitted (اتبعت + رقم الطلب) */
+/* ===== انتظار الموقع (المعمل/وافد): لما الموقع يقفل الشخص (كود التأكيد اتأخر/هنّج) لمدة، بنسجّل لحد إمتى،
+   والنظام بيعدّ وبينبّه ويفتح الصفحة لوحده لما الوقت يخلص. متخزّن في settings ('waits'): { personId: { lab: ms, wafid: ms } } ===== */
+const WAIT_SVC = ['lab', 'wafid'];
+const getWaits = async () => { const r = (await db.query("SELECT v FROM settings WHERE k = 'waits'"))[0]; try { return (r && JSON.parse(r.v)) || {}; } catch (e) { return {}; } };
+const setWaits = (w) => db.query('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', ['waits', JSON.stringify(w)]);
+const pruneWaits = (w) => { const now = Date.now(); for (const [pid, o] of Object.entries(w)) { for (const k of Object.keys(o)) if (!WAIT_SVC.includes(k) || !(o[k] > now - 6 * 3600e3)) delete o[k]; if (!Object.keys(o).length) delete w[pid]; } return w; };
+router.get('/waits', async (req, res) => { try { res.json({ waits: pruneWaits(await getWaits()), now: Date.now() }); } catch (e) { res.status(500).json({ error: e.message }); } });
+router.post('/:id(\\d+)/wait', async (req, res) => {
+  try {
+    const id = String(parseInt(req.params.id, 10)); const svc = String((req.body || {}).service || ''); if (!WAIT_SVC.includes(svc)) return res.status(400).json({ error: 'الخدمة لازم lab أو wafid' });
+    const min = Math.max(1, Math.min(180, parseInt((req.body || {}).minutes, 10) || 30));
+    const w = pruneWaits(await getWaits()); w[id] = { ...(w[id] || {}), [svc]: Date.now() + min * 60e3 }; await setWaits(w);
+    audit.log(req, 'update', parseInt(id, 10), '', 'انتظار ' + (svc === 'lab' ? 'المعمل' : 'وافد') + ' ' + min + ' دقيقة');
+    res.json({ ok: true, until: w[id][svc] });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+router.delete('/:id(\\d+)/wait/:svc(lab|wafid)', async (req, res) => {
+  try { const w = pruneWaits(await getWaits()); const id = String(parseInt(req.params.id, 10)); if (w[id]) { delete w[id][req.params.svc]; if (!Object.keys(w[id]).length) delete w[id]; } await setWaits(w); res.json({ ok: true }); } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 router.post('/:id(\\d+)/result', async (req, res) => {
   try { const r = await recordResult(req, parseInt(req.params.id, 10), req.body || {}); res.status(r.code).json(r.body); } catch (e) { res.status(500).json({ error: e.message }); }
 });

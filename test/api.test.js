@@ -138,6 +138,12 @@ const api = async (method, url, body, extra = {}) => {
   assert.ok(((await api('GET', '/api/people')).json.people.find((p) => p.id === spid) || {}).stages.medical.state === 'booked', 'المراحل في القايمة');
   const tx = await fetch(base + `/api/export/tasaheel.xls?ids=${spid}&fmt=DD-Mon-YYYY`, { headers: { Cookie: cookie } }); const txb = Buffer.from(await tx.arrayBuffer());
   assert.strictEqual(tx.status, 200); assert.strictEqual(txb.slice(0, 4).toString('hex'), 'd0cf11e0'); fs.writeFileSync(path.join(os.tmpdir(), 'tasaheel-test.xls'), txb); assert.ok(txb.length > 4096 && txb.includes(Buffer.from('Bio_Applicant_Details', 'latin1')), 'ورقة تساهيل جوه الملف');
+  assert.ok(txb.includes(Buffer.from('E222222222', 'latin1')) || txb.includes(Buffer.from('E222222222', 'utf16le')), 'E.No = رقم الطلب (إنجاز)');
+  /* انتظار الموقع (المعمل/وافد) */
+  { let w = await api('POST', `/api/people/${spid}/wait`, { service: 'lab', minutes: 30 }); assert.strictEqual(w.status, 200); assert.ok(w.json.until - Date.now() > 29 * 60e3);
+    assert.strictEqual((await api('POST', `/api/people/${spid}/wait`, { service: 'zzz' })).status, 400);
+    w = await api('GET', '/api/people/waits'); assert.ok(w.json.waits[String(spid)] && w.json.waits[String(spid)].lab, JSON.stringify(w.json));
+    await api('DELETE', `/api/people/${spid}/wait/lab`); assert.ok(!(await api('GET', '/api/people/waits')).json.waits[String(spid)], 'اتلغى'); }
   const old = await fetch(base + `/api/export/tasheel.xlsx?ids=${spid}`, { headers: { Cookie: cookie }, redirect: 'manual' });
   assert.strictEqual(old.status, 302); assert.strictEqual(old.headers.get('location'), `/api/export/tasaheel.xls?ids=${spid}`, 'الرابط القديم بيودّي للجديد');
   assert.ok(/filename="ST12345_\d{6}\.xls"/.test(String(tx.headers.get('content-disposition'))), 'شخص واحد: اسم الملف رقم الجواز + الساعة (حروف وأرقام و_ بس عشان تساهيل): ' + tx.headers.get('content-disposition'));

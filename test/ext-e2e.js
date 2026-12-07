@@ -73,9 +73,9 @@ const LMOCK = `<script>
 </script>`;
 
 const appHtml = `<!doctype html><meta charset=utf-8><body><script>
-window.apcaps=[];window.apres=[];window.wres=[];window.wmsg=[];window.netlogin=[];window.netpdf=[];window.netmsg=[];window.tabready=[];window.got=[];window.visa=[];window.docs=[];window.caps=[];window.nexts=[];window.ready=false;window.acks=0;
+window.apcaps=[];window.apres=[];window.wres=[];window.wmsg=[];window.netlogin=[];window.netpdf=[];window.netmsg=[];window.tabready=[];window.got=[];window.visa=[];window.docs=[];window.caps=[];window.nexts=[];window.waits=[];window.ready=false;window.acks=0;
 window.addEventListener('message',function(e){ if(e.source!==window)return; var m=e.data; if(!m||m.source!=='nesr-visaapply-ext')return;
- if(m.type==='VA_READY')window.ready=true; if(m.type==='VA_ACK')window.acks++; if(m.type==='VA_RESULT')window.got.push(m.data); if(m.type==='VA_ERROR')window.got.push({error:m.data.message}); if(m.type==='VA_NEXT')window.nexts.push(m.data); if(m.type==='VA_VISAINFO_RESULT')window.visa.push(m.data); if(m.type==='VA_VISAINFO_CAPTCHA')window.caps.push(m.data); if(m.type==='VA_VISAINFO_DOC')window.docs.push(m.data); if(m.type==='VA_APPNO_CAPTCHA')window.apcaps.push(m.data); if(m.type==='VA_APPNO_RESULT')window.apres.push(m.data); if(m.type==='VA_WAFIDRES_RESULT')window.wres.push(m.data); if(m.type==='VA_WAFIDRES_MSG')window.wmsg.push(m.data); if(m.type==='VA_NET_LOGIN')window.netlogin.push(m.data); if(m.type==='VA_NET_PDF')window.netpdf.push(m.data); if(m.type==='VA_NET_MSG')window.netmsg.push(m.data); if(m.type==='VA_TAB_READY')window.tabready.push(m.data); });
+ if(m.type==='VA_READY')window.ready=true; if(m.type==='VA_ACK')window.acks++; if(m.type==='VA_RESULT')window.got.push(m.data); if(m.type==='VA_ERROR')window.got.push({error:m.data.message}); if(m.type==='VA_NEXT')window.nexts.push(m.data); if(m.type==='VA_WAIT')window.waits.push(m.data); if(m.type==='VA_VISAINFO_RESULT')window.visa.push(m.data); if(m.type==='VA_VISAINFO_CAPTCHA')window.caps.push(m.data); if(m.type==='VA_VISAINFO_DOC')window.docs.push(m.data); if(m.type==='VA_APPNO_CAPTCHA')window.apcaps.push(m.data); if(m.type==='VA_APPNO_RESULT')window.apres.push(m.data); if(m.type==='VA_WAFIDRES_RESULT')window.wres.push(m.data); if(m.type==='VA_WAFIDRES_MSG')window.wmsg.push(m.data); if(m.type==='VA_NET_LOGIN')window.netlogin.push(m.data); if(m.type==='VA_NET_PDF')window.netpdf.push(m.data); if(m.type==='VA_NET_MSG')window.netmsg.push(m.data); if(m.type==='VA_TAB_READY')window.tabready.push(m.data); });
 window.fill=function(d){ window.postMessage({source:'nesr-visaapply',type:'VA_FILL',data:d},location.origin); };
 window.postMessage({source:'nesr-visaapply',type:'VA_PING'},location.origin);
 </script></body>`;
@@ -349,6 +349,15 @@ const MOFA = {
     ctx.off('page', onPage); assert.strictEqual(pages.length, 3, '3 تبويبات اتفتحت'); assert.strictEqual(nFilled, 3, 'التلاتة اتملوا');
     const passes = (await Promise.all(pages.map((p) => p.evaluate(() => document.getElementById('P2_PASSPORT_NUMBER').value)))).sort();
     assert.deepStrictEqual(passes, ['A00000000', 'A00000001', 'A00000002'], 'كل تبويب اتملى بشخصه: ' + passes);
+    /* «انتظار الموقع»: رسالة «يرجى المحاولة بعد 30 دقيقة» ← النظام بيتبلّغ (عدّاد + فتح لوحده بعدين) */
+    { const lp = pages[0]; await lp.bringToFront(); assert.ok(await lp.locator('#nesr-wait-btn').count() === 1, 'زرار «الموقع قفلني» ظاهر');
+      await lp.evaluate(() => { const d = document.createElement('div'); d.className = 't-Alert t-Alert--warning t-Alert--page'; d.id = 't_Alert_Notification'; d.setAttribute('role', 'alert'); d.innerHTML = '<div class="a-Notification a-Notification--error"><div class="a-Notification-title">1 error has occurred</div><ul><li>لم يتم تسجيل أي حجز في النظام! يرجى إعادة المحاولة بعد مرور 30 دقيقة.</li></ul></div>'; document.body.appendChild(d); /* نفس رسالة المعمل الحقيقية (صفحة أحمد 07-12) */ });
+      await app.waitForFunction(() => window.waits.length > 0, null, { timeout: 15000 });
+      const w = await app.evaluate(() => window.waits[0]); assert.deepStrictEqual([w.service, w.minutes, w.personId], ['lab', 30, '40'], JSON.stringify(w));
+      /* «إرسال الكود» مرتين ورا بعض: التانية بتتمنع */
+      await lp.evaluate(() => { window.__otp = 0; const b = document.createElement('button'); b.type = 'button'; b.id = 'otpB'; b.textContent = 'إرسال الرمز'; b.onclick = () => { window.__otp++; }; document.body.appendChild(b); });
+      await lp.click('#otpB'); await lp.click('#otpB'); assert.strictEqual(await lp.evaluate(() => window.__otp), 1, 'طلب الكود اتمنع المرة التانية');
+      console.log('wait OK'); }
     for (const p of pages) await p.close(); console.log('multi tabs OK'); }
   global.__inquiry = true;
   /* سيناريو 10: زرار واحد «جلب بيانات التأشيرة من المنصة»: الأول مستند التأشيرة (كابتشا غلط ثم صح) وبعده «التفويض على تأشيرة» في نفس التبويب (كابتشا غلط ثم صح)، والتبويب بيتقفل */
