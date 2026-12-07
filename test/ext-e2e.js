@@ -350,7 +350,7 @@ const MOFA = {
     const passes = (await Promise.all(pages.map((p) => p.evaluate(() => document.getElementById('P2_PASSPORT_NUMBER').value)))).sort();
     assert.deepStrictEqual(passes, ['A00000000', 'A00000001', 'A00000002'], 'كل تبويب اتملى بشخصه: ' + passes);
     /* «انتظار الموقع»: رسالة «يرجى المحاولة بعد 30 دقيقة» ← النظام بيتبلّغ (عدّاد + فتح لوحده بعدين) */
-    { const lp = pages[0]; await lp.bringToFront(); assert.ok(await lp.locator('#nesr-wait-btn').count() === 1, 'زرار «الموقع قفلني» ظاهر');
+    { const lp = pages[0]; await lp.bringToFront(); assert.strictEqual(await lp.locator('#nesr-wait-btn').count(), 0, 'زرار «الموقع قفلني» اتشال');
       await lp.evaluate(() => { const d = document.createElement('div'); d.className = 't-Alert t-Alert--warning t-Alert--page'; d.id = 't_Alert_Notification'; d.setAttribute('role', 'alert'); d.innerHTML = '<div class="a-Notification a-Notification--error"><div class="a-Notification-title">1 error has occurred</div><ul><li>لم يتم تسجيل أي حجز في النظام! يرجى إعادة المحاولة بعد مرور 30 دقيقة.</li></ul></div>'; document.body.appendChild(d); /* نفس رسالة المعمل الحقيقية (صفحة أحمد 07-12) */ });
       await app.waitForFunction(() => window.waits.length > 0, null, { timeout: 15000 });
       const w = await app.evaluate(() => window.waits[0]); assert.deepStrictEqual([w.service, w.minutes, w.personId], ['lab', 30, '40'], JSON.stringify(w));

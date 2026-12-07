@@ -2,7 +2,7 @@
 /* «انتظار الموقع» في وافد والمعمل (طلب أحمد 07-12):
    الموقع ممكن يقفل الشخص نص ساعة لو كود التأكيد اتأخر أو الصفحة هنّجت. ده قفل من الموقع نفسه (زي الكابتشا) ومش بنتخطّاه.
    اللي بنعمله:
-   1) لو ظهرت رسالة انتظار (أو دسّت «⏳ الموقع قفلني») بنسجّل الوقت في النظام، والنظام بيعدّ وبينبّه بصوت.
+   1) لو ظهرت رسالة انتظار من الموقع بنسجّل الوقت في النظام لوحدنا، والنظام بيعدّ وبينبّه بصوت. (زرار «الموقع قفلني» اتشال بطلب أحمد 07-12)
    2) لما الوقت يخلص النظام بيفتح الصفحة ويملاها لوحده.
    3) لو فيه طابور، الإضافة بتفتح الشخص اللي بعده وإنت مستني.
    4) زرار «إرسال الكود» مبيتداسش مرتين ورا بعض خلال دقيقتين (عشان الموقع ميقفلكش). */
@@ -48,17 +48,6 @@
         '<div style="margin-top:8px"><button id="nesr-wait-undo" style="background:#ffffff33;color:#fff;border:0;border-radius:8px;padding:5px 12px;font:700 12px Tahoma;cursor:pointer">مش صح؟ الغي</button></div>', 'warn');
       const u = n.querySelector('#nesr-wait-undo'); if (u) u.onclick = async () => { await send({ kind: 'wait-cancel' }); registered = false; n.remove(); };
     }
-
-    /* زرار يدوي صغير */
-    const btn = document.createElement('button'); btn.id = 'nesr-wait-btn'; btn.type = 'button'; btn.textContent = '⏳ الموقع قفلني';
-    btn.title = 'لو الموقع طلب منك تستنى (كود التأكيد اتأخر/هنّج): دوس هنا والنظام هينبّهك ويفتح الصفحة لوحده لما الوقت يخلص';
-    btn.style.cssText = 'position:fixed;z-index:2147483646;left:12px;top:12px;background:#1d4486;color:#fff;border:0;border-radius:10px;padding:7px 12px;font:700 12px Tahoma,Arial;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.25)';
-    btn.onclick = () => {
-      const n = note('<div><b>الموقع طالب تستنى قد إيه؟</b></div><div style="margin-top:8px;display:flex;gap:6px;align-items:center"><input id="nesr-wait-min" type="number" min="1" max="180" value="30" style="width:70px;padding:5px;border-radius:6px;border:0;font:700 14px Tahoma"> دقيقة <button id="nesr-wait-go" style="background:#fff;color:#1d4486;border:0;border-radius:8px;padding:5px 12px;font:700 12px Tahoma;cursor:pointer">سجّل</button><button id="nesr-wait-x" style="background:#ffffff33;color:#fff;border:0;border-radius:8px;padding:5px 10px;font:700 12px Tahoma;cursor:pointer">إلغاء</button></div>');
-      n.querySelector('#nesr-wait-go').onclick = () => { const m = Math.min(180, Math.max(1, parseInt(n.querySelector('#nesr-wait-min').value, 10) || 30)); registered = false; register(m, false); };
-      n.querySelector('#nesr-wait-x').onclick = () => n.remove();
-    };
-    document.body.appendChild(btn);
 
     /* بنراقب رسايل الموقع: لو فيها انتظار بنسجّله لوحده */
     const scan = () => {
