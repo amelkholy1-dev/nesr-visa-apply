@@ -521,12 +521,12 @@
       const visible = (batch) => batch.filter((p) => !p.archived || String(p.id) === String(profileId));
       const PANELS = {
         personal: () => `<div class="split"><div class="main">
-          <div class="card compact-visa"><h2>الدفعة والتأشيرة</h2>
-            <div class="cv-grid"><label class="f" title="اختياري: اختارها لو التأشيرة فيها كذا شخص. لو التأشيرة للشخص ده لوحده سيبها فاضية واكتب رقم التأشيرة هنا">الدفعة (ملف الضبط)
+          <div class="card compact-visa">
+            <div class="cv-grid"><label class="f" title="اختياري: اختارها لو التأشيرة فيها كذا شخص. لو التأشيرة للشخص ده لوحده سيبها فاضية واكتب رقم التأشيرة هنا">الدفعة
               <select id="prof"><option value="">— من غير —</option>${visible(profs.profiles).map((p) => `<option value="${p.id}"${String(p.id) === String(profileId) ? ' selected' : ''}>${e(p.name)}</option>`).join('')}</select></label>
               ${isNew ? '' : `<label class="f">الحالة<select id="stSel">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${person.status === k ? ' selected' : ''}>${e(v[0])}</option>`).join('')}</select></label>`}
-              ${['visaNumber', 'unifiedNumber'].map((k) => allFields.find((f) => f.k === k)).filter(Boolean).map((f) => fieldHtml(f, data[f.k], profileData()[f.k] || '')).join('')}
-              <div class="f cv-btn"><button class="btn pri" id="pvLookup" type="button" title="بيجيب مستند التأشيرة وبعده الجهة والمهن من المنصة، وبيحطهم في خانات الشخص ده (الكابتشا بتكتبها هنا)">هات بيانات التأشيرة</button></div></div>
+              ${[['visaNumber', 'رقم التأشيرة'], ['unifiedNumber', 'الرقم الموحد']].map(([k, short]) => { const f = allFields.find((x) => x.k === k); return f ? fieldHtml({ ...f, label: short, hint: '' }, data[k], profileData()[k] || '') : ''; }).join('')}
+              <div class="f cv-btn"><button class="btn pri" id="pvLookup" type="button" title="بيجيب مستند التأشيرة وبعده الجهة والمهن من المنصة، وبيحطهم في خانات الشخص ده (الكابتشا بتكتبها هنا)">هات البيانات</button></div></div>
             ${isNew ? '' : `<span data-wait-slot="${id}">${NA.waitChip(id)}</span>`}
             <div id="vbOut"></div><div id="visaCapBox"></div><div id="visaInfoBox"></div><div id="visaDocBox"></div></div>
           ${personFields}

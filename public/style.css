@@ -277,9 +277,13 @@ label.f.nm-cell input.nm-en{direction:ltr}
 .pv-lens::after{top:50%;left:0;right:0;height:1px}
 .pv-lens span{position:absolute;bottom:-4px;left:50%;transform:translate(-50%,100%);background:#1f2a44;color:#fff;font:700 11px Tahoma,Arial;padding:2px 6px;border-radius:6px}
 .pv-lens[hidden]{display:none}
-.compact-visa h2{margin-bottom:8px}
-.cv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}
-.cv-grid .cv-btn .btn{width:100%;white-space:nowrap}
+.compact-visa{padding:10px 14px;container-type:inline-size}
+.cv-grid{display:grid;grid-template-columns:1.5fr 1fr 1.1fr 1.1fr auto;gap:8px;align-items:end}
+.compact-visa label.f{font-size:12px}
+.compact-visa label.f .tags,.compact-visa label.f .hint{display:none}
+.compact-visa label.f input,.compact-visa label.f select{margin-top:2px;padding:6px 9px;font-size:14px}
+.compact-visa .cv-btn .btn{width:100%;white-space:nowrap;padding:7px 12px}
+@container (max-width:540px){.cv-grid{grid-template-columns:1fr 1fr}}
 .pv-read{display:grid;gap:8px;margin-bottom:6px}
 .pv-read .btn{width:100%;font-size:15px}
 .pv-mrz{margin-top:10px}
