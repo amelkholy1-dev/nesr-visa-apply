@@ -164,7 +164,7 @@
     const res = uniq('residence'); if (res.length === 1 && put('residence', res[0])) done.push('مدة الإقامة (' + res[0] + ')'); else if (!res.length) skipped.push('مدة الإقامة (فاضية في المستند)');
     if (rows.some((r) => /مصر/.test(r.nationality)) && put('nationality', 'EGY')) done.push('الجنسية (مصر)');
     const jobs = uniq('job'); if (jobs.length === 1 && !(has('jobText') || {}).value && put('jobText', jobs[0])) done.push('المهنة (' + jobs[0] + ')');
-    const embs = uniq('embassy'); const code = embs.length === 1 ? (opt('embassy').find((o) => o.t === embs[0]) || {}).v : ''; if (code && !(has('embassy') || {}).value && put('embassy', code)) done.push('الممثلية (' + embs[0] + ')');
+    const embs = uniq('embassy'); const code = embs.length === 1 ? (opt('embassy').find((o) => o.t === embs[0]) || {}).v : ''; if (code && put('embassy', code)) done.push('الممثلية/القنصلية (' + embs[0] + ')'); /* جهة القدوم في المستند هي الصح (أحمد 07-12) */
     if (d.sponsorName && !(has('sponsorName') || {}).value && put('sponsorName', d.sponsorName)) done.push('اسم الجهة');
     { const ph = phoneFromAddr(d.addressRaw); if (ph && !(has('sponsorPhone') || {}).value && put('sponsorPhone', ph)) done.push('هاتف الجهة (' + ph + ' — من «العنوان» في المنصة، راجعه)'); }
     const box = $('#visaDocBox');

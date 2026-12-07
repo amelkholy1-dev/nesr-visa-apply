@@ -18,6 +18,19 @@ async function findAppTab(preferId) {
   return tabs[0] || null;
 }
 
+async function openLabTab(ctx) {
+  if (ctx.multi) try { chrome.alarms.create('labNext', { delayInMinutes: 0.75 }); } catch (e) { /* مش مهم */ } /* لو التبويب ما خلصش في 45 ثانية: اللي بعده يتفتح برضه */
+  const tab = await chrome.tabs.create({ url: LAB_URL, active: !ctx.bg && !(ctx.multi && ctx.multi.i > 0) });
+  await store.set({ ['lctx_' + tab.id]: { ...ctx, at: Date.now() } });
+  return tab;
+}
+async function labNext() {
+  try { chrome.alarms.clear('labNext'); } catch (e) { /* مش مهم */ }
+  const q = await store.get('labQueue'); const queue = q.labQueue || [];
+  if (!queue.length) { await store.set({ labBusyUntil: 0 }); return; }
+  const next = queue.shift(); await store.set({ labQueue: queue, labBusyUntil: Date.now() + 45000 });
+  await openLabTab(next);
+}
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   (async () => {
     if (msg.kind === 'open-fill') {
@@ -254,8 +267,19 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     } else if (msg.kind === 'open-lab') {
       /* حجز المعمل (معامل الصحة العامة): تبويب جديد بنفس أسلوب وافد */
       const ctx = { ...msg.payload, originTabId: sender.tab && sender.tab.id, at: Date.now() };
-      const tab = await chrome.tabs.create({ url: LAB_URL, active: !ctx.bg && !(ctx.multi && ctx.multi.i > 0) });
-      await store.set({ ['lctx_' + tab.id]: ctx });
+      /* «كلهم مع بعض» في المعمل: موقع المعمل (APEX) بيشتغل بجلسة واحدة لكل التبويبات، فلو اتملوا في نفس اللحظة بيبوّظوا بعض.
+         فبنفتح التبويبات ورا بعض: كل تبويب بيتفتح بعد ما اللي قبله يخلص ملء (lab-done)، أو بعد 45 ثانية بالكتير */
+      if (ctx.multi) {
+        const q = await store.get(['labQueue', 'labBusyUntil']); const queue = q.labQueue || [];
+        if ((q.labBusyUntil || 0) > Date.now()) { queue.push(ctx); await store.set({ labQueue: queue }); reply({ ok: true, queued: queue.length }); return; }
+        await store.set({ labBusyUntil: Date.now() + 45000 });
+      }
+      await openLabTab(ctx);
+      reply({ ok: true });
+    } else if (msg.kind === 'lab-done') {
+      /* تبويب معمل خلص ملء: نفتح اللي عليه الدور */
+      const key = 'lctx_' + (sender.tab && sender.tab.id); const o = await store.get(key); if (o[key]) await store.set({ [key]: { ...o[key], done: true } });
+      await labNext();
       reply({ ok: true });
     } else if (msg.kind === 'get-lab-ctx') {
       const key = 'lctx_' + (sender.tab && sender.tab.id); const o = await store.get(key); reply({ ctx: o[key] || null });
@@ -343,4 +367,6 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
     if (next !== ctx.stage) await store.set({ [key]: { ...ctx, stage: next } });
   } catch (e) { /* مش مهم */ }
 });
+try { chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'labNext') labNext().catch(() => {}); }); } catch (e) { /* مش مهم */ }
+chrome.tabs.onRemoved.addListener((id) => { store.get('lctx_' + id).then((o) => { if (o['lctx_' + id] && o['lctx_' + id].multi && !o['lctx_' + id].done) labNext().catch(() => {}); }).catch(() => {}); });
 chrome.tabs.onRemoved.addListener((id) => { store.remove(['ctx_' + id, 'wctx_' + id, 'lctx_' + id, 'vctx_' + id, 'actx_' + id, 'nctx_' + id, 'rctx_' + id]).catch(() => {}); });

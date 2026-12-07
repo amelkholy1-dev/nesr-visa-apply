@@ -73,7 +73,7 @@
             close(); const batch = items.slice(0, MAX_TOGETHER);
             toast(`بنفتح ${batch.length} تبويب لـ ${T.name}…`, 'ok');
             for (let i = 0; i < batch.length; i++) { await T.fn(batch[i].id, [], 0, true, { i, n: batch.length }); await new Promise((r) => setTimeout(r, 900)); }
-            toast(`اتفتح ${batch.length} تبويب وبيتملوا${items.length > batch.length ? ` (فاضل ${items.length - batch.length}: حددهم وابدأ تاني)` : ''}. عدّي عليهم واحد واحد و${T.end}.`, 'ok');
+            toast(what === 'lab' ? `${batch.length} تبويب للمعمل بيتفتحوا ورا بعض (كل واحد بعد ما اللي قبله يتملى، عشان موقع المعمل بيشتغل بجلسة واحدة). عدّي عليهم و${T.end}.` : `اتفتح ${batch.length} تبويب وبيتملوا${items.length > batch.length ? ` (فاضل ${items.length - batch.length}: حددهم وابدأ تاني)` : ''}. عدّي عليهم واحد واحد و${T.end}.`, 'ok');
           };
         });
       };

@@ -105,13 +105,25 @@
     return '<div style="margin-top:6px;padding:6px 8px;background:#ffffff22;border-radius:8px">📋 الشخص ' + idx + ' من ' + total + ' — التالي: <b>' + esc(q[0].name) + '</b> (باقي ' + q.length + ') <button id="nesr-lab-next" style="background:#fff;color:#1d4486;border:0;border-radius:8px;padding:5px 10px;font:700 12px Tahoma;cursor:pointer;margin-inline-start:6px">الشخص التالي</button></div>';
   };
 
-  (async function run() {
+  async function run() {
     const { ctx } = await send({ kind: 'get-lab-ctx' }); if (!ctx || !ctx.lab) return;
     const flag = 'va_lab_' + ctx.personId + '_' + ctx.at; try { if (sessionStorage.getItem(flag)) return; } catch (e) { /* مش مهم */ }
     const status = (t) => bar('<span>🧪 ' + esc(ctx.name || '') + ' — ' + esc(t) + '</span>');
     status('بيملا فورم حجز المعمل…');
     try { await fillAll(ctx.lab, status); } catch (e) { report.failed.push('حصل خطأ غير متوقع: ' + String(e && e.message || e)); }
     try { sessionStorage.setItem(flag, '1'); } catch (e) { /* مش مهم */ }
+    if (ctx.multi) send({ kind: 'lab-done' }); /* «كلهم مع بعض»: اللي عليه الدور يتفتح */
+    /* لما تفتح التبويب ده: لو الموقع فضّى بيانات الشخص (الجواز/الاسم/الرقم القومي) بنملاها تاني */
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible' || run.busy) return;
+      const w = ctx.lab; if (!w) return;
+      const lost = (w.passport && val('P2_PASSPORT_NUMBER') !== w.passport) || (w.fullName && val('P2_FULL_NAME') !== w.fullName) || (w.nationalId && val('P2_NATIONAL_ID') !== w.nationalId);
+      if (!lost) return;
+      run.busy = true; report.ok.length = 0; report.failed.length = 0; report.manual.length = 0;
+      status('البيانات اتمسحت من الصفحة: بملاها تاني…');
+      try { await fillAll(w, status); } catch (e) { /* مش مهم */ }
+      bar('<div><b>✅ اتملت تاني (' + report.ok.length + ' خانة)</b> — كمّل: يوم وساعة الحجز والتحاليل و«تأكيد».</div>'); run.busy = false;
+    });
     const bad = report.failed.length || ctx.issues.length;
     send({ kind: 'tab-ready', data: { service: 'lab', filled: report.ok.length, failed: report.failed.slice(0, 12), manual: report.manual.slice(0, 12), issues: (ctx.issues || []).slice(0, 8), steps: ['راجع الخانات اللي حواليها إطار برتقالي', 'اختار يوم الحجز وساعة الحجز (من الموقع)', 'اختار التحاليل المطلوبة', 'كمّل الحجز من الموقع'] } });
     const b = bar('<div><b>' + (bad ? '⚠️' : '✅') + ' اتملى ' + report.ok.length + ' خانة' + (report.failed.length ? ' · ' + report.failed.length + ' محتاجة راجعة' : '') + '</b> — دلوقتي:</div>' +
@@ -121,5 +133,6 @@
     const nx = b.querySelector('#nesr-lab-next');
     if (nx) nx.addEventListener('click', async () => { nx.disabled = true; nx.textContent = 'بيجهّز…'; const r = await send({ kind: 'next' }); if (!r || !r.ok) { nx.disabled = false; nx.textContent = 'الشخص التالي'; alert((r && r.error) || 'مش قادر أفتح الشخص التالي'); } });
     const h = b.querySelector('#nesr-lab-hide'); if (h) h.addEventListener('click', () => b.remove());
-  })();
+  }
+  run();
 })();
