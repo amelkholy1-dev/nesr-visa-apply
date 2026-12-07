@@ -21,9 +21,9 @@
     const wOpts = (sel) => active.map((w) => `<option value="${w.id}"${String(sel) === String(w.id) ? ' selected' : ''}>${e(w.name)}</option>`).join('');
 
     /* نوافذ: محفظة / حركة */
-    const walletForm = (w) => NA.modal(`<h2>${w ? 'تعديل محفظة' : 'محفظة جديدة'}</h2><div class="grid"><label class="f">اسم المحفظة<input id="wN" value="${e(w ? w.name : '')}" placeholder="مثلاً: فودافون كاش - سامي"></label>
+    const walletForm = (w) => NA.modal(`<h2>${w ? 'تعديل محفظة' : 'محفظة جديدة'}</h2><div class="grid"><label class="f">اسم المحفظة<input id="wN" name="wallet_label" autocomplete="off" value="${e(w ? w.name : '')}" placeholder="مثلاً: فودافون كاش - المكتب"></label>
       <label class="f">النوع<select id="wK">${Object.entries(d.kinds).map(([k, l]) => `<option value="${k}"${w && w.kind === k ? ' selected' : ''}>${e(l)}</option>`).join('')}</select></label>
-      <label class="f">رقم الحساب/الموبايل (اختياري)<input id="wNo" value="${e(w ? w.number : '')}" dir="ltr"></label><label class="f">رصيد أول المدة (ج)<input id="wO" type="number" step="any" value="${w ? w.opening : 0}"></label></div>
+      <label class="f">رقم الحساب/الموبايل (اختياري)<input id="wNo" name="wallet_ref" autocomplete="off" value="${e(w ? w.number : '')}" dir="ltr"></label><label class="f">رصيد أول المدة (ج)<input id="wO" type="number" step="any" value="${w ? w.opening : 0}"></label></div>
       <div class="foot">${w ? `<button class="btn" id="wArch">${w.archived ? 'رجّعها' : 'قفل المحفظة (أرشفة)'}</button>` : ''}<button class="btn" id="wX">إلغاء</button><button class="btn green" id="wS">حفظ</button></div>`, (m, close) => {
       m.querySelector('#wX').onclick = close;
       m.querySelector('#wS').onclick = async () => { try { const b = { name: m.querySelector('#wN').value, kind: m.querySelector('#wK').value, number: m.querySelector('#wNo').value, opening: m.querySelector('#wO').value }; if (w) await api('PUT', `/treasury/wallets/${w.id}`, b); else await api('POST', '/treasury/wallets', b); close(); toast('اتحفظت المحفظة', 'ok'); NA.pages.treasury(tab); } catch (er) { fail(er); } };

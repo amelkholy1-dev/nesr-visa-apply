@@ -467,8 +467,12 @@
           <div class="pv-box" id="pvBox"><img id="pvImg" src="${src.url}" alt="صورة الجواز"></div><div class="pv-empty" id="pvErr" hidden>الملف مش صورة (ممكن PDF) — <a href="${src.url}" target="_blank" rel="noopener">افتحه</a></div>
           <div class="row" style="margin-top:8px"><button class="btn small" id="cropPhoto" title="اختار وش الشخص من صورة الجواز">قص الصورة الشخصية من الجواز</button><button class="btn small" id="cropMrz" title="لو القراءة التلقائية ضعيفة">تحديد سطري MRZ يدوياً</button></div>
           <div class="small muted" style="margin-top:6px">وقّف الماوس على الصورة تظهر العدسة (البكرة بتكبّر/تصغّر)، أو دوس عليها للتكبير. قارن الأرقام والتواريخ والاسم بالحقول اللي جنبها.</div>`)
-        : '<div class="pv-empty">ارفع صورة الجواز (من المربع على اليمين) وهتظهر هنا جنب الحقول للمراجعة.</div>';
-      return `<div class="card pv"><h2>صورة الجواز للمراجعة</h2>${viewer}</div>${photoSrc ? `<div class="card"><div class="row" style="align-items:flex-start"><img class="photo" src="${photoSrc}" alt="الصورة الشخصية"><div class="small muted">الصورة الشخصية اللي هتتبعت للمنصة.</div></div></div>` : ''}`;
+        : '<div class="pv-empty">اختار صورة الجواز من فوق وهتظهر هنا جنب الحقول للمراجعة.</div>';
+      const reader = `<div class="pv-read"><input type="file" id="pasF" accept="image/jpeg,image/png,application/pdf" title="${isNew ? 'صورة الجواز (بتترفع أول ما تحفظ)' : 'صورة الجواز (للتوثيق والقراءة، مش بتتبعت للمنصة)'}">
+          <button class="btn pri" id="ocrLocal" type="button">اقرا الجواز واملى البيانات</button></div>
+        <div id="mrzMsg" class="small" style="margin:6px 0"></div>`;
+      const mrzBox = `<label class="f pv-mrz">سطري MRZ <span class="hint">(بيتملوا لوحدهم، أو الصقهم قبل «اقرا الجواز»)</span><textarea id="mrz" class="mrz" rows="2" placeholder="P&lt;EGY....&#10;A12345678...."></textarea></label>`;
+      return `<div class="card pv"><h2>صورة الجواز</h2>${reader}${viewer}${mrzBox}</div>${photoSrc ? `<div class="card"><div class="row" style="align-items:flex-start"><img class="photo" src="${photoSrc}" alt="الصورة الشخصية"><div class="small muted">الصورة الشخصية اللي هتتبعت للمنصة.</div></div></div>` : ''}`;
     };
     const wirePv = () => {
       const img = $('#pvImg'); const box = $('#pvBox'); if (!img || !box) return;
@@ -513,27 +517,19 @@
           <div class="nm-grid">${NM_COLS.map(([k, ar, en]) => `<div class="nm-col"><div class="nm-h">${ar} <small>${en}</small></div>${cell('nameAr' + cap(k), sp[k] || '', 'nm-ar')}${cell('nameEn' + cap(k), '', 'ltr nm-en')}</div>`).join('')}</div>
           <div class="muted small" style="margin-top:8px">العربي الباهت اتقسّم لوحده من «الاسم بالعربي كامل»: اكتب في الخانة بس لو التقسيم غلط. الأول والعائلة بالإنجليزي لازم يتكتبوا.</div></div>`;
       };
-      const personFields = meta.personGroups.map((g) => g.id === 'names' ? namesCard(g) : `<div class="card${g.id === 'passport' ? ' pp-card' : ''}"><h2>${e(g.title)}</h2><div class="grid">${g.fields.map((f) => fieldHtml(f, data[f.k], '')).join('')}</div></div>`).join('');
+      const personFields = [...meta.personGroups].sort((x, y) => (x.id === 'names' ? -1 : y.id === 'names' ? 1 : 0)).map((g) => g.id === 'names' ? namesCard(g) : `<div class="card${g.id === 'passport' ? ' pp-card' : ''}"><h2>${e(g.title)}</h2><div class="grid">${g.fields.map((f) => fieldHtml(f, data[f.k], '')).join('')}</div></div>`).join('');
       const visible = (batch) => batch.filter((p) => !p.archived || String(p.id) === String(profileId));
       const PANELS = {
         personal: () => `<div class="split"><div class="main">
-          <div class="card"><div class="row"><label class="f" style="min-width:260px">الدفعة (ملف الضبط)
-            <select id="prof"><option value="">— من غير —</option>${visible(profs.profiles).map((p) => `<option value="${p.id}"${String(p.id) === String(profileId) ? ' selected' : ''}>${e(p.name)}</option>`).join('')}</select></label>
-            ${isNew ? '' : `<label class="f" style="min-width:200px">الحالة
-            <select id="stSel">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${person.status === k ? ' selected' : ''}>${e(v[0])}</option>`).join('')}</select></label>`}${isNew ? '' : `<span data-wait-slot="${id}">${NA.waitChip(id)}</span>`}
-            <a href="#/profiles" class="small">كل الدفعات</a></div>
-            <div class="muted small" style="margin-top:6px">الدفعة اختيارية: اختارها لو التأشيرة فيها كذا شخص. لو التأشيرة للشخص ده لوحده سيبها فاضية واكتب بيانات التأشيرة هنا.</div></div>
-          <div class="card"><h2>التأشيرة</h2><div class="grid">${['visaNumber', 'unifiedNumber'].map((k) => allFields.find((f) => f.k === k)).filter(Boolean).map((f) => fieldHtml(f, data[f.k], profileData()[f.k] || '')).join('')}
-            <div class="f" style="align-self:end"><button class="btn pri" id="pvLookup" type="button" title="بيجيب مستند التأشيرة وبعده الجهة والمهن من المنصة، وبيحطهم في خانات الشخص ده (الكابتشا بتكتبها هنا)">هات بيانات التأشيرة من المنصة</button></div></div>
-            <div class="muted small" style="margin-top:4px">لو الشخص في دفعة: الأرقام بتظهر رمادي من الدفعة، ولو كتبت هنا بتبقى للشخص ده بس. «هات البيانات» بيملا نوع التأشيرة والممثلية والجهة والمهنة في تبويب «التأشيرة (إنجاز)».</div>
-            <div id="vbOut"></div><div id="visaCapBox"></div><div id="visaInfoBox"></div><div id="visaDocBox"></div></div>
-          <div class="card"><h2>صورة الجواز وقراءة MRZ</h2><div class="row" style="align-items:flex-start">
-            <div style="min-width:240px"><input type="file" id="pasF" accept="image/jpeg,image/png,application/pdf">
-              <div class="small muted" style="margin-top:6px">${isNew ? 'اختار صورة الجواز (بتترفع أول ما تحفظ).' : 'صورة الجواز للتوثيق والقراءة (مش بتتبعت للمنصة).'}</div>
-              <div class="row" style="margin-top:6px"><button class="btn pri" id="ocrLocal">اقرا الجواز واملى البيانات</button></div></div>
-            <div style="flex:1;min-width:280px"><label class="f">سطري MRZ (آخر سطرين في صفحة بيانات الجواز) — بيتملوا لوحدهم بعد القراءة، أو الصقهم هنا قبل ما تدوس «اقرا الجواز»<textarea id="mrz" class="mrz" placeholder="P&lt;EGY....&#10;A12345678...."></textarea></label>
-              <div class="row" style="margin-top:6px"><span id="mrzMsg" class="small"></span></div></div></div></div>
           ${personFields}
+          <div class="card compact-visa"><h2>الدفعة والتأشيرة</h2>
+            <div class="cv-grid"><label class="f" title="اختياري: اختارها لو التأشيرة فيها كذا شخص. لو التأشيرة للشخص ده لوحده سيبها فاضية واكتب رقم التأشيرة هنا">الدفعة (ملف الضبط)
+              <select id="prof"><option value="">— من غير —</option>${visible(profs.profiles).map((p) => `<option value="${p.id}"${String(p.id) === String(profileId) ? ' selected' : ''}>${e(p.name)}</option>`).join('')}</select></label>
+              ${isNew ? '' : `<label class="f">الحالة<select id="stSel">${Object.entries(STATUS).map(([k, v]) => `<option value="${k}"${person.status === k ? ' selected' : ''}>${e(v[0])}</option>`).join('')}</select></label>`}
+              ${['visaNumber', 'unifiedNumber'].map((k) => allFields.find((f) => f.k === k)).filter(Boolean).map((f) => fieldHtml(f, data[f.k], profileData()[f.k] || '')).join('')}
+              <div class="f cv-btn"><button class="btn pri" id="pvLookup" type="button" title="بيجيب مستند التأشيرة وبعده الجهة والمهن من المنصة، وبيحطهم في خانات الشخص ده (الكابتشا بتكتبها هنا)">هات بيانات التأشيرة</button></div></div>
+            ${isNew ? '' : `<span data-wait-slot="${id}">${NA.waitChip(id)}</span>`}
+            <div id="vbOut"></div><div id="visaCapBox"></div><div id="visaInfoBox"></div><div id="visaDocBox"></div></div>
           ${fieldsCard('بيانات إضافية', bothFields.filter((f) => tabOfK(f.k) === 'personal'), 'بتتورّث من الدفعة. اكتب هنا بس لو الشخص ده مختلف.')}
           <div class="card"><h2>الصورة الشخصية (لازم أقل من 1 ميجا)</h2><div class="row" style="align-items:flex-start">
             <div>${pending.photo ? `<img class="photo" src="${objUrl(pending.photo)}">` : (!isNew && person.hasPhoto ? `<img class="photo" src="/api/people/${id}/file/photo?t=${Date.now()}">` : '<div class="photo"></div>')}</div>
@@ -737,7 +733,7 @@
     view.innerHTML = `<h1>رفع جماعي لصور الجوازات</h1>
       <p class="muted">اختار صور جوازات كتير مرة واحدة. النظام بيقرا سطري MRZ من كل صورة، ويعمل لكل واحد شخص جديد (الاسم الإنجليزي، رقم الجواز، التواريخ، الجنس) وبيحفظ صورة الجواز. الاسم العربي ومكان الميلاد والصورة الشخصية بتكمّلهم بعدين من صفحة كل شخص. مفيش حاجة بتتبعت للمنصة هنا.</p>
       <div class="card"><div class="row">
-        <label class="f" style="min-width:260px">ملف الضبط للكل<select id="bp">${profs.map((p) => `<option value="${p.id}"${p.isDefault ? ' selected' : ''}>${e(p.name)}</option>`).join('') || '<option value="">— من غير —</option>'}</select></label>
+        <label class="f" style="min-width:260px">الدفعة (اختياري)<select id="bp"><option value="">— من غير دفعة (تختارها بعدين) —</option>${profs.filter((p) => !p.archived).map((p) => `<option value="${p.id}">${e(p.name)}</option>`).join('')}</select></label>
         <label class="f">صور الجوازات<input type="file" id="bf" accept="image/jpeg,image/png" multiple></label>
         <button class="btn pri" id="bgo">ابدأ القراءة والتسجيل</button></div>
         <div id="bsum" class="muted" style="margin-top:8px"></div></div>

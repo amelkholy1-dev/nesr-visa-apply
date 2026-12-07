@@ -258,7 +258,9 @@ main{padding:20px 18px 80px}
 
 /* كارت الاسم (طلب أحمد 07-12): كل جزء من الاسم عمود لوحده: العربي فوق والإنجليزي تحته بالظبط، وخط أكبر عشان المراجعة */
 .names-card .nm-full input{font-size:19px;font-weight:700;padding:11px 14px}
-.nm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:12px}
+.names-card{container-type:inline-size}
+.nm-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+@container (max-width:720px){.nm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .nm-col{border:1px solid var(--line,#dfe6e6);border-radius:12px;padding:10px;display:grid;gap:6px;background:rgba(127,127,127,.04)}
 .nm-h{font-weight:800;font-size:14px;color:var(--text)}
 .nm-h small{font-size:12px;font-weight:700;color:var(--sub)}
@@ -275,3 +277,10 @@ label.f.nm-cell input.nm-en{direction:ltr}
 .pv-lens::after{top:50%;left:0;right:0;height:1px}
 .pv-lens span{position:absolute;bottom:-4px;left:50%;transform:translate(-50%,100%);background:#1f2a44;color:#fff;font:700 11px Tahoma,Arial;padding:2px 6px;border-radius:6px}
 .pv-lens[hidden]{display:none}
+.compact-visa h2{margin-bottom:8px}
+.cv-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end}
+.cv-grid .cv-btn .btn{width:100%;white-space:nowrap}
+.pv-read{display:grid;gap:8px;margin-bottom:6px}
+.pv-read .btn{width:100%;font-size:15px}
+.pv-mrz{margin-top:10px}
+.pv-mrz textarea{font-size:12px;min-height:0}
