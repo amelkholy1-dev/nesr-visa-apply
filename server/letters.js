@@ -141,7 +141,7 @@ function build(kind, vars, photo) {
   files.set('word/document.xml', Buffer.from(xml));
   ensureContentTypes(files);
   return new Promise((resolve, reject) => {
-    const zip = archiver('zip', { zlib: { level: 6 } }); const chunks = [];
+    const zip = new archiver.ZipArchive({ zlib: { level: 6 } }); const chunks = [];
     zip.on('data', (d) => chunks.push(d)); zip.on('end', () => resolve(Buffer.concat(chunks))); zip.on('error', reject);
     const names = [...files.keys()].sort((a, b) => (a === '[Content_Types].xml' ? -1 : b === '[Content_Types].xml' ? 1 : a.localeCompare(b)));
     for (const n of names) zip.append(files.get(n), { name: n });

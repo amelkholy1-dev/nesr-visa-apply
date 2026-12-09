@@ -19,7 +19,7 @@ function zipApp() {
   return new Promise((resolve, reject) => {
     const file = path.join(OUT, 'visa-apply.zip');
     const out = fs.createWriteStream(file);
-    const z = archiver('zip', { zlib: { level: 6 } });
+    const z = new archiver.ZipArchive({ zlib: { level: 6 } });
     out.on('close', () => resolve({ file, size: fs.statSync(file).size }));
     z.on('error', reject); z.pipe(out);
     for (const name of INCLUDE) {

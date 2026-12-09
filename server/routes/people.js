@@ -249,7 +249,7 @@ const letterFileName = (name, kind) => (String(name || '').replace(/[\\/:*?"<>|\
 router.get('/letters-bundle', async (req, res) => {
   try {
     const ids = String(req.query.ids || '').split(',').map((x) => parseInt(x, 10)).filter(Boolean).slice(0, 200); if (!ids.length) return res.status(400).json({ error: 'اختار أشخاص الأول' });
-    const archiver = require('archiver'); const z = archiver('zip', { zlib: { level: 6 } }); const used = new Set();
+    const archiver = require('archiver'); const z = new archiver.ZipArchive({ zlib: { level: 6 } }); const used = new Set();
     res.setHeader('Content-Type', 'application/zip'); res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent((req.query.kind === 'cairo' ? 'خطابات القاهرة' : req.query.kind === 'suez' ? 'خطابات السويس' : 'خطابات الترشيح') + '.zip'));
     z.on('error', () => { try { res.destroy(); } catch (e) { /* مش مهم */ } }); z.pipe(res);
     for (const id of ids) {

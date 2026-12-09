@@ -115,7 +115,7 @@ router.get('/extension.zip', (req, res) => {
   if (!fs.existsSync(path.join(dir, 'manifest.json'))) return res.status(404).json({ error: 'فولدر الإضافة مش موجود على السيرفر' });
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', 'attachment; filename="nesr-visa-apply-extension.zip"');
-  const z = archiver('zip', { zlib: { level: 6 } });
+  const z = new archiver.ZipArchive({ zlib: { level: 6 } });
   z.on('error', () => { try { res.destroy(); } catch (e) { /* مش مهم */ } });
   z.pipe(res); z.directory(dir, 'nesr-visa-apply-extension'); z.finalize();
 });
